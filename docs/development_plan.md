@@ -65,7 +65,7 @@ graph TD
 
 The POC implements local server startup, health, basic room lifecycle, membership-safe signaling relay, disconnect cleanup, development STUN configuration, and a restricted HTTPS/WSS staging deployment. It explicitly excludes production authorization, TURN, abuse controls, and production deployment hardening.
 
-**Gate:** automated tests pass, TLS-terminated HTTPS/WSS smoke checks pass, and the POC contract is frozen for the frontend prototype. (`BP-6` acceptance evidence, covering `206` passing server tests, TLS-terminated HTTPS/WSS `smoke:staging` verification, and staging VPS `deploy.yml` run `44228702186`, is recorded in `backend_poc_plan.md` Section `6`; public DNS for `poc.shipri.app` still awaits `A`-record and host proxy assignment, after which `npm --prefix server run smoke:staging` against `https://poc.shipri.app` completes external host validation per `deployment_docker_spec.md` Subsection `1.7`.)
+**Gate:** automated tests pass, TLS-terminated HTTPS/WSS smoke checks pass, and the POC contract is frozen for the frontend prototype. (**Status: Pending live `https://poc.shipri.app` staging smoke check**; pre-gate `BP-6` evidence, covering `206` passing server tests, TLS-terminated HTTPS/WSS `smoke:staging` verification, and staging VPS `deploy.yml` run `44228702186`, is recorded in `backend_poc_plan.md` Section `6`, while public DNS for `poc.shipri.app` awaits `A`-record and host proxy assignment before `npm --prefix server run smoke:staging` completes external host validation per `deployment_docker_spec.md` Subsection `1.7`.)
 
 ### Part 2: Frontend Prototype for Backend Testing
 
