@@ -189,4 +189,45 @@ describe('local file advertisements (ticket [49])', () => {
     });
     board.dispose();
   });
+
+  it('suppresses duplicate advertisements when concurrent addFiles() calls submit the same file', async () => {
+    const { masterKeyBytes } = generateMasterKey();
+    const published = [];
+    const board = createLocalFileBoard({
+      roomId: 'ship-83a1',
+      masterKeyBytes,
+      publishControlMessage: (msg) => {
+        published.push(msg);
+      },
+    });
+
+    const copyA = createMockFile({
+      name: 'concurrent.bin',
+      content: 'identical-concurrent-payload',
+      type: 'application/octet-stream',
+      lastModified: 1_785_000_005_000,
+    });
+    const copyB = createMockFile({
+      name: 'concurrent.bin',
+      content: 'identical-concurrent-payload',
+      type: 'application/octet-stream',
+      lastModified: 1_785_000_005_000,
+    });
+
+    const [resA, resB] = await Promise.all([
+      board.addFiles([copyA]),
+      board.addFiles([copyB]),
+    ]);
+
+    const allAdvertised = [...resA.advertised, ...resB.advertised];
+    const allDuplicates = [...resA.duplicates, ...resB.duplicates];
+    expect(allAdvertised).toHaveLength(1);
+    expect(allDuplicates).toHaveLength(1);
+    expect(allDuplicates[0].existingFileId).toBe(allAdvertised[0].fileId);
+    expect(allDuplicates[0].reason).toBe('DUPLICATE_FILE');
+    expect(published.filter((m) => m.type === 'FILE_ADVERTISE')).toHaveLength(1);
+    expect(board.getPublicEntries()).toHaveLength(1);
+
+    board.dispose();
+  });
 });
