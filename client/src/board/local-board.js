@@ -68,6 +68,7 @@ export function createLocalFileBoard({
   const retainedForRemovedTransfers = new Map();
   const transferToFileId = new Map();
   const fileIdToTransfers = new Map();
+  const reservedByFingerprint = new Map();
 
   function getPublicEntries() {
     return Array.from(advertisedEntries.values(), (record) =>
@@ -87,7 +88,7 @@ export function createLocalFileBoard({
         return record;
       }
     }
-    return null;
+    return reservedByFingerprint.get(dupKey) || null;
   }
 
   async function emitControl(message) {
@@ -156,14 +157,25 @@ export function createLocalFileBoard({
           : 0,
       };
 
-      const wireMsg = await encryptFileAdvertisement({
-        masterKeyBytes,
-        roomId,
-        fileId,
-        metadata: validated.metadata,
-      });
+      reservedByFingerprint.set(dupKey, record);
+      let wireMsg;
+      try {
+        wireMsg = await encryptFileAdvertisement({
+          masterKeyBytes,
+          roomId,
+          fileId,
+          metadata: validated.metadata,
+        });
+        if (disposed || reservedByFingerprint.get(dupKey) !== record) {
+          continue;
+        }
+        advertisedEntries.set(fileId, record);
+      } finally {
+        if (reservedByFingerprint.get(dupKey) === record) {
+          reservedByFingerprint.delete(dupKey);
+        }
+      }
 
-      advertisedEntries.set(fileId, record);
       advertised.push(toPublicEntry(record));
       messages.push(wireMsg);
       await emitControl(wireMsg);
@@ -312,6 +324,7 @@ export function createLocalFileBoard({
   }
 
   function clear() {
+    reservedByFingerprint.clear();
     advertisedEntries.clear();
     retainedForRemovedTransfers.clear();
     transferToFileId.clear();
@@ -324,6 +337,7 @@ export function createLocalFileBoard({
       return;
     }
     disposed = true;
+    reservedByFingerprint.clear();
     advertisedEntries.clear();
     retainedForRemovedTransfers.clear();
     transferToFileId.clear();
