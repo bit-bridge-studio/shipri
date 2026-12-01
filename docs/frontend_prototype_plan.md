@@ -316,7 +316,7 @@ Prototype error-handling rules:
 * The frontend prototype foundation validates the Backend POC without mocks.
 * Full backend development may begin.
 
-**Status:** Foundation test suite, Vite/Compose staging build checks, local live Backend POC Socket.IO integration, and prototype limitations are verified and recorded in Section `8` below (`2026-11-23`); external `https://poc.shipri.app` smoke and two-network browser checks remain gated on public DNS `A`-record assignment for `poc.shipri.app`.
+**Status:** Pending live `https://poc.shipri.app` staging acceptance run - foundation test suite, Vite/Compose staging build checks, local live Backend POC Socket.IO integration, and prototype limitations are verified and recorded in Section `8` below (`2026-11-23`); external `https://poc.shipri.app` smoke and two-network browser checks remain gated on public DNS `A`-record assignment for `poc.shipri.app`.
 
 ---
 
@@ -366,9 +366,9 @@ At the end of each stage, run:
 
 ---
 
-## 8. Prototype Foundation Acceptance Evidence & Limitations (FP-G1)
+## 8. Prototype Foundation Pre-Gate Evidence & Limitations (FP-G1 Pending Live Staging)
 
-Recorded on `2026-11-23` after completing prototype foundation implementation (`FP-0` through `FP-4`) and integrated `FP-G1` acceptance verification:
+Recorded on `2026-11-23` after recording pre-gate prototype foundation verification (`FP-0` through `FP-4`) and integrated `FP-G1` suite results (live `https://poc.shipri.app` staging checks pending public DNS):
 
 ### 8.1. Automated Frontend and Backend Test & Build Evidence
 
