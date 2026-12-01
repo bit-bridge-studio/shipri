@@ -31,6 +31,93 @@ async function readJsHeapUsedBytes(cdpSession) {
   return metrics.find((entry) => entry.name === 'JSHeapUsedSize')?.value ?? 0;
 }
 
+async function installBufferTelemetry(context) {
+  await context.addInitScript(() => {
+    const telemetry = {
+      workerRequestsCount: 0,
+      inFlightWorkerBytes: 0,
+      peakWorkerInFlightBytes: 0,
+      peakChannelBufferedBytes: 0,
+    };
+
+    Object.defineProperty(window, '__shipriBufferTelemetry', {
+      configurable: true,
+      writable: false,
+      value: telemetry,
+    });
+
+    const NativeWorker = window.Worker;
+    if (typeof NativeWorker === 'function') {
+      const TrackedWorker = function Worker(scriptURL, options) {
+        const instance = new NativeWorker(scriptURL, options);
+        const origPostMessage = instance.postMessage.bind(instance);
+        const inFlightById = new Map();
+
+        instance.addEventListener('message', (event) => {
+          const id = event?.data?.id;
+          if (id !== undefined && inFlightById.has(id)) {
+            const bytes = inFlightById.get(id);
+            inFlightById.delete(id);
+            telemetry.inFlightWorkerBytes = Math.max(
+              0,
+              telemetry.inFlightWorkerBytes - bytes,
+            );
+          }
+        });
+
+        instance.postMessage = (message, transfer) => {
+          const action = message?.action;
+          if (action === 'ENCRYPT_CHUNK' || action === 'DECRYPT_CHUNK') {
+            telemetry.workerRequestsCount += 1;
+            let reqBytes = 0;
+            const buf =
+              message?.payload?.plaintextBuffer ?? message?.payload?.frameBuffer;
+            if (buf && typeof buf.byteLength === 'number') {
+              reqBytes = buf.byteLength;
+            } else if (Array.isArray(transfer)) {
+              for (const item of transfer) {
+                if (item && typeof item.byteLength === 'number') {
+                  reqBytes += item.byteLength;
+                }
+              }
+            }
+            if (message?.id !== undefined && reqBytes > 0) {
+              inFlightById.set(message.id, reqBytes);
+              telemetry.inFlightWorkerBytes += reqBytes;
+              if (
+                telemetry.inFlightWorkerBytes > telemetry.peakWorkerInFlightBytes
+              ) {
+                telemetry.peakWorkerInFlightBytes =
+                  telemetry.inFlightWorkerBytes;
+              }
+            }
+          }
+          return origPostMessage(message, transfer);
+        };
+
+        return instance;
+      };
+      TrackedWorker.prototype = NativeWorker.prototype;
+      window.Worker = TrackedWorker;
+    }
+
+    if (
+      typeof window.RTCDataChannel === 'function' &&
+      typeof window.RTCDataChannel.prototype?.send === 'function'
+    ) {
+      const origSend = window.RTCDataChannel.prototype.send;
+      window.RTCDataChannel.prototype.send = function trackedSend(data) {
+        const result = origSend.call(this, data);
+        const buffered = Number(this.bufferedAmount) || 0;
+        if (buffered > telemetry.peakChannelBufferedBytes) {
+          telemetry.peakChannelBufferedBytes = buffered;
+        }
+        return result;
+      };
+    }
+  });
+}
+
 test.describe('Final frontend release gate against compiled production bundle (ticket [60])', () => {
   test('passes direct-P2P and forced-TURN bidirectional transfers on compiled bundle with prototype exclusion', async ({
     browser,
@@ -216,9 +303,10 @@ test.describe('Final frontend release gate against compiled production bundle (t
     }
   });
 
-  test('bounds JS heap growth and meets throughput targets on 16 MiB streaming while enforcing quota limits and session key wipe', async ({
+  test('bounds JS heap growth, Worker buffers, and channel queue on 64 MiB streaming while enforcing quota limits and session key wipe', async ({
     browser,
   }) => {
+    test.setTimeout(90_000);
     const harness = await startPeerRoomHarness({
       browser,
       serveBuiltBundle: true,
@@ -226,6 +314,8 @@ test.describe('Final frontend release gate against compiled production bundle (t
     });
     try {
       const { peerA, peerB } = harness;
+      await installBufferTelemetry(peerA.context);
+      await installBufferTelemetry(peerB.context);
       const shareUrl = await connectCompiledPair(harness);
       const roomId = new URL(shareUrl).pathname.split('/').pop();
 
@@ -234,16 +324,19 @@ test.describe('Final frontend release gate against compiled production bundle (t
       await cdpA.send('Performance.enable');
       await cdpB.send('Performance.enable');
 
-      const totalBytes = 16 * 1024 * 1024;
+      const totalBytes = 64 * 1024 * 1024;
       const bigFile = await dropVirtualFile(peerA.page, {
-        name: 'gate-16mb.bin',
+        name: 'gate-64mb.bin',
         sizeBytes: totalBytes,
         seed: 808,
       });
 
       await expect(
-        peerB.page.getByRole('button', { name: 'Download gate-16mb.bin' }),
+        peerB.page.getByRole('button', { name: 'Download gate-64mb.bin' }),
       ).toBeEnabled();
+
+      await cdpA.send('HeapProfiler.collectGarbage').catch(() => {});
+      await cdpB.send('HeapProfiler.collectGarbage').catch(() => {});
 
       // Baseline after Peer A finishes constructing File reference
       const baselineHeapA = await readJsHeapUsedBytes(cdpA);
@@ -252,7 +345,7 @@ test.describe('Final frontend release gate against compiled production bundle (t
       let peakHeapB = baselineHeapB;
 
       const startMs = Date.now();
-      await peerB.page.getByRole('button', { name: 'Download gate-16mb.bin' }).click();
+      await peerB.page.getByRole('button', { name: 'Download gate-64mb.bin' }).click();
 
       await expect
         .poll(
@@ -264,7 +357,7 @@ test.describe('Final frontend release gate against compiled production bundle (t
             );
             return Boolean(savedList?.closed);
           },
-          { timeout: 30_000, intervals: [100] },
+          { timeout: 45_000, intervals: [100] },
         )
         .toBe(true);
 
@@ -273,7 +366,7 @@ test.describe('Final frontend release gate against compiled production bundle (t
       const postHeapB = Math.max(peakHeapB, await readJsHeapUsedBytes(cdpB));
 
       await expect(
-        peerB.page.locator('li.transfer-row', { hasText: 'gate-16mb.bin' }).locator('.transfer-state-label'),
+        peerB.page.locator('li.transfer-row', { hasText: 'gate-64mb.bin' }).locator('.transfer-state-label'),
       ).toHaveText('Completed');
 
       const saved = await peerB.getSavedFiles();
@@ -281,8 +374,18 @@ test.describe('Final frontend release gate against compiled production bundle (t
       expect(saved[0].bytesWritten).toBe(totalBytes);
       expect(saved[0].sha256ChainHex).toBe(bigFile.streamDigestHex);
 
+      const telemetryA = await peerA.page.evaluate(() => window.__shipriBufferTelemetry);
+      const telemetryB = await peerB.page.evaluate(() => window.__shipriBufferTelemetry);
+      expect(telemetryA.workerRequestsCount).toBeGreaterThanOrEqual(1024);
+      expect(telemetryB.workerRequestsCount).toBeGreaterThanOrEqual(1024);
+      expect(telemetryA.peakWorkerInFlightBytes).toBeGreaterThan(0);
+      expect(telemetryA.peakWorkerInFlightBytes).toBeLessThanOrEqual(4 * 1024 * 1024);
+      expect(telemetryB.peakWorkerInFlightBytes).toBeGreaterThan(0);
+      expect(telemetryB.peakWorkerInFlightBytes).toBeLessThanOrEqual(4 * 1024 * 1024);
+      expect(telemetryA.peakChannelBufferedBytes).toBeLessThanOrEqual(4 * 1024 * 1024);
+
       const elapsedSeconds = Math.max(0.001, (endMs - startMs) / 1000);
-      const throughputMBps = 16 / elapsedSeconds;
+      const throughputMBps = 64 / elapsedSeconds;
       expect(throughputMBps).toBeGreaterThan(0.5);
 
       const heapDeltaA = postHeapA - baselineHeapA;
