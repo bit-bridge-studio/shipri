@@ -65,7 +65,7 @@ graph TD
 
 The POC implements local server startup, health, basic room lifecycle, membership-safe signaling relay, disconnect cleanup, development STUN configuration, and a restricted HTTPS/WSS staging deployment. It explicitly excludes production authorization, TURN, abuse controls, and production deployment hardening.
 
-**Gate:** automated tests pass, staging HTTPS/WSS checks pass, and the POC contract is frozen for the frontend prototype.
+**Gate:** automated tests pass, TLS-terminated HTTPS/WSS smoke checks pass, and the POC contract is frozen for the frontend prototype. (**Status: Pending live `https://poc.shipri.app` staging smoke check**; pre-gate `BP-6` evidence, covering `206` passing server tests, TLS-terminated HTTPS/WSS `smoke:staging` verification, and staging VPS `deploy.yml` run `44228702186`, is recorded in `backend_poc_plan.md` Section `6`, while public DNS for `poc.shipri.app` awaits `A`-record and host proxy assignment before `npm --prefix server run smoke:staging` completes external host validation per `deployment_docker_spec.md` Subsection `1.7`.)
 
 ### Part 2: Frontend Prototype for Backend Testing
 
@@ -120,4 +120,4 @@ Each implementation stage follows TDD:
 4. Run stage-specific checks.
 5. Update documentation when behavior or limitations change.
 
-Part 2 frontend prototype foundation (`FP-0` through `FP-G1`) and Part 3 full backend plus prototype expansion (`BE-0` through `BE-7`, `FP-5` through `FP-6`) pre-gate suites and local live-server verifications are recorded in `frontend_prototype_plan.md` Sections `8` and `9` and `backend_development_plan.md` Section `4`, with Parts 2 and 3 staging gates kept **Pending live public HTTPS/WSS and two-network forced-TURN staging checks** until external public DNS assignment and `coturn` deployment for `poc.shipri.app` / `turn.shipri.app` are completed. Full-backend Socket.IO, room authorization, ICE/TURN, operational readiness/metrics, and deployment contracts are frozen for Part 4 (`frontend_development_plan.md`).
+Backend POC (`BP-0` through `BP-6`), Part 2 frontend prototype foundation (`FP-0` through `FP-G1`), and Part 3 full backend plus prototype expansion (`BE-0` through `BE-7`, `FP-5` through `FP-6`) pre-gate suites and local live-server verifications are recorded in `backend_poc_plan.md` Section `6`, `frontend_prototype_plan.md` Sections `8` and `9`, and `backend_development_plan.md` Section `4`, with Parts 1, 2, and 3 staging gates kept **Pending live public HTTPS/WSS and two-network forced-TURN staging checks** until external public DNS assignment and `coturn` deployment for `poc.shipri.app` / `turn.shipri.app` are completed. Full-backend Socket.IO, room authorization, ICE/TURN, operational readiness/metrics, and deployment contracts are frozen for Part 4 (`frontend_development_plan.md`).
