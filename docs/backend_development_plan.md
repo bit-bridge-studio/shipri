@@ -166,7 +166,7 @@ Full backend development begins only after:
 
 ### BE-7: Backend Acceptance Gate
 
-**Status:** Completed (`2026-11-24`) - added readiness (`GET /ready`), non-tracking aggregate operational metrics (`GET /metrics` and `getOperationalMetrics()`), idempotent graceful `SIGTERM`/`SIGINT` shutdown and room cleanup, integrated acceptance suite (`server/test/backend-acceptance-gate.test.js`), completed backend security audit checklist (`docs/security_audit_open_source.md` Section `5`), verified deployment config validation and rollback procedures (`docs/deployment_docker_spec.md` Subsection `6.2`), and froze all full-backend contracts for Part 4 (`frontend_development_plan.md`) in Section `4` below.
+**Status:** Pending live staging HTTPS/WSS and two-network forced-TURN verification - added readiness (`GET /ready`), non-tracking aggregate operational metrics (`GET /metrics` and `getOperationalMetrics()`), idempotent graceful `SIGTERM`/`SIGINT` shutdown and room cleanup, integrated acceptance suite (`server/test/backend-acceptance-gate.test.js`), completed backend security audit checklist (`docs/security_audit_open_source.md` Section `5`), verified deployment config validation and rollback procedures (`docs/deployment_docker_spec.md` Subsection `6.2`), and froze all full-backend contracts for Part 4 (`frontend_development_plan.md`) in Section `4` below; live staging HTTPS/WSS and two-network forced-TURN checks remain pending public DNS and Coturn deployment.
 
 **Dependency:** frontend prototype stage `FP-6`.
 
@@ -199,9 +199,9 @@ At the end of each backend stage, run:
 
 ---
 
-## 4. Full Backend Acceptance Gate Sign-Off (`BE-7`)
+## 4. Full Backend Pre-Gate Evidence & Frozen Contracts (`BE-7` Pending Live Staging)
 
-Recorded on `2026-11-24` as the contract freeze before Part 4 (`frontend_development_plan.md`) begins:
+Recorded on `2026-11-24` as the pre-gate contract freeze before Part 4 (`frontend_development_plan.md`); live public-network staging HTTPS/WSS and forced-TURN checks remain pending:
 
 ### 4.1. Frozen Backend Contracts for Part 4
 
