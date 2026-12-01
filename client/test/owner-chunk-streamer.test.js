@@ -552,4 +552,43 @@ describe('Bounded owner-side encrypted chunk streaming (FF-5)', () => {
     expect(posted[1].transferList).toEqual([posted[1].response.plaintextBuffer]);
     expect(new Uint8Array(posted[1].response.plaintextBuffer)).toEqual(plaintext);
   });
+
+  it('instantiates static module Worker constructor when workerFactory is omitted', async () => {
+    const invocations = [];
+    const postedMessages = [];
+    let terminated = false;
+    const originalWorker = globalThis.Worker;
+
+    globalThis.Worker = function StubWorker(scriptUrl, options) {
+      invocations.push({ scriptUrl, options });
+      this.onmessage = null;
+      this.onerror = null;
+      this.postMessage = (message) => {
+        postedMessages.push(message);
+      };
+      this.terminate = () => {
+        terminated = true;
+      };
+    };
+
+    try {
+      const processor = createChunkCryptoProcessor();
+      expect(invocations).toHaveLength(1);
+      expect(invocations[0].scriptUrl).toBeInstanceOf(URL);
+      expect(invocations[0].scriptUrl.href.endsWith('/chunk-crypto.worker.js')).toBe(
+        true,
+      );
+      expect(invocations[0].options).toEqual({ type: 'module' });
+
+      processor.dispose();
+      expect(terminated).toBe(true);
+      expect(postedMessages).toEqual([{ action: 'DISPOSE' }]);
+    } finally {
+      if (originalWorker === undefined) {
+        delete globalThis.Worker;
+      } else {
+        globalThis.Worker = originalWorker;
+      }
+    }
+  });
 });
