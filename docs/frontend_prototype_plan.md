@@ -344,7 +344,7 @@ All modules and controls under `client/src/prototype/` (`webrtc-harness.js`, `di
 
 ### FP-6: Prototype Acceptance Gate
 
-**Status:** Completed (`2026-11-24`) - verified full-backend authorized lifecycle, third-peer rejection, unauthorized signaling isolation, rate-limit/capacity handling, room TTL expiry and cleanup, direct (`all`) and forced-TURN (`relay`) diagnostics, prototype-only module inventory (`client/src/prototype/prototype-manifest.js`), and live local full-backend Socket.IO integration; evidence recorded in Section `9` below.
+**Status:** Pending live staging HTTPS/WSS and two-network forced-TURN verification - verified local full-backend authorized lifecycle, third-peer rejection, unauthorized signaling isolation, rate-limit/capacity handling, room TTL expiry and cleanup, direct (`all`) and forced-TURN (`relay`) diagnostics, prototype-only module inventory (`client/src/prototype/prototype-manifest.js`), and live local full-backend Socket.IO integration; pre-gate evidence recorded in Section `9` below.
 
 **Dependency:** full backend stages `BE-2` through `BE-6`.
 
@@ -434,9 +434,9 @@ Recorded on `2026-11-23` after recording pre-gate prototype foundation verificat
 
 ---
 
-## 9. Full Backend Prototype Acceptance Evidence & Module Inventory (`FP-6`)
+## 9. Full Backend Prototype Pre-Gate Evidence & Module Inventory (`FP-6` Pending Live Staging)
 
-Recorded on `2026-11-24` after completing prototype expansion (`FP-5` and `FP-6`) against the full backend (`BE-0` through `BE-6`):
+Recorded on `2026-11-24` for prototype expansion (`FP-5` and `FP-6`) against the full backend (`BE-0` through `BE-6`); live staging HTTPS/WSS and two-network forced-TURN checks remain pending external DNS and `coturn` deployment:
 
 ### 9.1. Automated Test and Build Evidence
 
