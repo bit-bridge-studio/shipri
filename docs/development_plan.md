@@ -75,7 +75,7 @@ The prototype first implements room creation/joining, Socket.IO event inspection
 
 **Entry gate:** Part 1 Backend POC Acceptance Gate has passed, POC tests and staging checks are green, and the minimum event contract is frozen.
 
-**Gate:** the prototype validates the POC contract, establishes a direct WebRTC data channel, and is ready to expand alongside full backend development. (`FP-G1` unit/gate tests, Vite/Compose staging builds, local live Backend POC Socket.IO verification, and prototype limitations are recorded in `frontend_prototype_plan.md` Section `8`; external `https://poc.shipri.app` smoke and two-network browser checks complete remote validation once public DNS `A`-record routing is assigned.)
+**Gate:** the prototype validates the POC contract, establishes a direct WebRTC data channel, and is ready to expand alongside full backend development. (**Status: Pending live staging acceptance run**; `FP-G1` unit/gate tests, Vite/Compose staging builds, local live Backend POC Socket.IO verification, and prototype limitations are recorded in `frontend_prototype_plan.md` Section `8`, while external `https://poc.shipri.app` smoke and two-network browser checks complete remote validation once public DNS `A`-record routing is assigned.)
 
 ### Part 3: Full Backend Development
 
