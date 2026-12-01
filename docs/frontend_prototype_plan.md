@@ -280,6 +280,8 @@ Prototype error-handling rules:
 
 ### FP-4: Deploy the Prototype to POC Staging
 
+**Status:** Pending live two-network staging run on `https://poc.shipri.app` (staging Dockerfile/Compose build-arg wiring and automated two-peer staging harness checks are verified below; live cross-network browser verification awaits public DNS `A`-record assignment).
+
 **Work:**
 
 * Build and deploy the diagnostic frontend to the approved staging origin (`https://poc.shipri.app`).
