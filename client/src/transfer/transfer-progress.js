@@ -17,6 +17,8 @@ function freezeSnapshot(record) {
     state: record.state,
     errorCode: record.errorCode,
     rejectReason: record.rejectReason,
+    downloadUrl: record.downloadUrl,
+    persistenceMode: record.persistenceMode,
   });
 }
 
@@ -97,6 +99,8 @@ export function createTransferProgressTracker({
     bytesTransferred = 0,
     errorCode = null,
     rejectReason = null,
+    downloadUrl = null,
+    persistenceMode = null,
   }) {
     const nowMs = nowFn();
     const record = {
@@ -115,6 +119,8 @@ export function createTransferProgressTracker({
       state,
       errorCode,
       rejectReason,
+      downloadUrl,
+      persistenceMode,
       samples: [{ timeMs: nowMs, bytes: bytesTransferred }],
     };
     recomputeMetrics(record, nowMs);
@@ -148,6 +154,12 @@ export function createTransferProgressTracker({
     }
     if (Object.hasOwn(patch, 'rejectReason')) {
       record.rejectReason = patch.rejectReason;
+    }
+    if (Object.hasOwn(patch, 'downloadUrl')) {
+      record.downloadUrl = patch.downloadUrl;
+    }
+    if (Object.hasOwn(patch, 'persistenceMode')) {
+      record.persistenceMode = patch.persistenceMode;
     }
 
     if (prevState !== 'active' && record.state === 'active') {
