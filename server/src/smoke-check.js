@@ -1,6 +1,8 @@
+import { randomBytes } from 'node:crypto';
 import { realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { io } from 'socket.io-client';
+import { deriveRoomAuthFromMasterSecret } from './room-auth.js';
 
 export const DEFAULT_STAGING_BASE_URL = 'https://poc.shipri.app';
 export const DEFAULT_SMOKE_TIMEOUT_MS = 5_000;
@@ -130,12 +132,16 @@ export function resolveSmokeCheckConfig(env = process.env) {
   const origin = validateSmokeOrigin(env?.SMOKE_ORIGIN, parsedBaseOrigin);
   const timeoutMs = validateTimeoutMs(env?.SMOKE_TIMEOUT_MS);
   const requireHttps = env?.SMOKE_ALLOW_HTTP !== 'true';
+  const requireTurn = env?.SMOKE_REQUIRE_TURN === 'true';
+  const verifyIce = env?.SMOKE_VERIFY_ICE === 'true' || requireTurn;
 
   return Object.freeze({
     baseUrl,
     origin,
     timeoutMs,
     requireHttps,
+    verifyIce,
+    requireTurn,
   });
 }
 
@@ -276,8 +282,97 @@ function createRoomOverSocket(socket, timeoutMs) {
 
     socket.once('room:created', handleCreated);
     socket.once('room:error', handleRoomError);
-    socket.emit('room:create', {});
+    const { authVerifier } = deriveRoomAuthFromMasterSecret(randomBytes(32));
+    socket.emit('room:create', { authVerifier });
   });
+}
+
+function requestIceOverSocket(socket, roomId, timeoutMs) {
+  return new Promise((resolve, reject) => {
+    const cleanup = () => {
+      clearTimeout(timer);
+      socket.off('ice:credentials', handleIceConfig);
+      socket.off('room:error', handleRoomError);
+    };
+
+    const handleIceConfig = (payload) => {
+      cleanup();
+      resolve(payload);
+    };
+
+    const handleRoomError = (error) => {
+      cleanup();
+      const code = error?.code || 'UNKNOWN_ERROR';
+      const message = error?.message || 'ice:get failed';
+      reject(new Error(`Socket.IO ice:get failed (${code}): ${message}`));
+    };
+
+    const timer = setTimeout(() => {
+      cleanup();
+      reject(
+        new Error(
+          `Timed out waiting for ice:credentials after ${timeoutMs}ms.`,
+        ),
+      );
+    }, timeoutMs);
+
+    socket.once('ice:credentials', handleIceConfig);
+    socket.once('room:error', handleRoomError);
+    socket.emit('ice:get', { roomId });
+  });
+}
+
+function summarizeAndValidateIceConfig(payload, { requireTurn }) {
+  const iceServers = payload?.iceServers;
+  if (!Array.isArray(iceServers) || iceServers.length === 0) {
+    throw new Error('ice:credentials returned no iceServers entries.');
+  }
+
+  let stunCount = 0;
+  let turnCount = 0;
+  let missingTurnCredentials = false;
+
+  for (const entry of iceServers) {
+    const rawUrls = Array.isArray(entry?.urls)
+      ? entry.urls
+      : typeof entry?.urls === 'string'
+        ? [entry.urls]
+        : [];
+
+    for (const rawUrl of rawUrls) {
+      if (typeof rawUrl !== 'string') {
+        continue;
+      }
+      if (rawUrl.startsWith('stun:')) {
+        stunCount += 1;
+      } else if (rawUrl.startsWith('turn:') || rawUrl.startsWith('turns:')) {
+        turnCount += 1;
+        if (
+          typeof entry.username !== 'string' ||
+          entry.username.length === 0 ||
+          typeof entry.credential !== 'string' ||
+          entry.credential.length === 0
+        ) {
+          missingTurnCredentials = true;
+        }
+      }
+    }
+  }
+
+  if (requireTurn) {
+    if (turnCount === 0) {
+      throw new Error(
+        'ice:credentials did not include any TURN/TURNS URLs while SMOKE_REQUIRE_TURN=true.',
+      );
+    }
+    if (missingTurnCredentials) {
+      throw new Error(
+        'ice:credentials returned TURN entries without temporary username/credential.',
+      );
+    }
+  }
+
+  return { stunCount, turnCount };
 }
 
 function closeSocketAndWait(socket) {
@@ -334,12 +429,25 @@ export async function verifyWssSocketConnection(config) {
       );
     }
 
+    let ice = null;
+    if (config.verifyIce) {
+      const icePayload = await requestIceOverSocket(
+        socket,
+        created.roomId,
+        config.timeoutMs,
+      );
+      ice = summarizeAndValidateIceConfig(icePayload, {
+        requireTurn: config.requireTurn,
+      });
+    }
+
     socket.emit('room:leave', { roomId: created.roomId });
 
     return {
       transport: socket.io.engine.transport.name,
       secure: config.baseUrl.startsWith('https://'),
       roomId: created.roomId,
+      ...(ice ? { ice } : {}),
     };
   } finally {
     await closeSocketAndWait(socket);
@@ -375,8 +483,11 @@ export async function runStagingSmokeCli({
 } = {}) {
   try {
     const result = await runStagingSmokeChecks({ env });
+    const iceSuffix = result.socket.ice
+      ? `, stun=${result.socket.ice.stunCount}, turn=${result.socket.ice.turnCount}`
+      : '';
     stdout.write(
-      `[PASS] Backend POC staging smoke checks passed for ${result.baseUrl} (health=${result.health.status}, roomsCount=${result.health.roomsCount}, transport=${result.socket.transport}, roomId=${result.socket.roomId})\n`,
+      `[PASS] Backend POC staging smoke checks passed for ${result.baseUrl} (health=${result.health.status}, roomsCount=${result.health.roomsCount}, transport=${result.socket.transport}, roomId=${result.socket.roomId}${iceSuffix})\n`,
     );
     return 0;
   } catch (error) {
