@@ -86,6 +86,8 @@ export function createDownloaderReceiver({
   let currentEpoch = epoch;
   let state = 'requesting';
   let errorCode = null;
+  let downloadUrl = null;
+  const persistenceMode = persistenceTarget.mode ?? 'file-system-access';
   let nextExpectedChunkIndex = initialPersistedChunkIndex + 1;
   let lastPersistedChunkIndex = initialPersistedChunkIndex;
   let lastPersistedPlaintextOffset = initialPersistedBytes;
@@ -117,6 +119,8 @@ export function createDownloaderReceiver({
       maxObservedInFlightBudget,
       state,
       errorCode,
+      downloadUrl,
+      persistenceMode,
     });
   }
 
@@ -245,7 +249,11 @@ export function createDownloaderReceiver({
 
     if (fileSize === 0 || lastPersistedPlaintextOffset >= fileSize) {
       try {
-        await persistenceTarget.close();
+        const closeResult = await persistenceTarget.close();
+        downloadUrl =
+          typeof closeResult?.downloadUrl === 'string'
+            ? closeResult.downloadUrl
+            : null;
       } catch {
         await failTransfer('PERSISTENCE_FAILED');
         return { ok: false, code: 'PERSISTENCE_FAILED' };
@@ -359,7 +367,11 @@ export function createDownloaderReceiver({
 
     if (lastPersistedPlaintextOffset === fileSize) {
       try {
-        await persistenceTarget.close();
+        const closeResult = await persistenceTarget.close();
+        downloadUrl =
+          typeof closeResult?.downloadUrl === 'string'
+            ? closeResult.downloadUrl
+            : null;
       } catch {
         await failTransfer('PERSISTENCE_FAILED');
         return;
@@ -582,7 +594,11 @@ export function createDownloaderReceiver({
     disposed = true;
     queuedBytes = 0;
     queuedFrames = 0;
-    void abortTargetSafely();
+    if (state === 'completed' && typeof persistenceTarget.cleanup === 'function') {
+      void Promise.resolve(persistenceTarget.cleanup()).catch(() => {});
+    } else {
+      void abortTargetSafely();
+    }
     releaseProcessor();
   }
 
