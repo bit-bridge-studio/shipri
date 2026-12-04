@@ -60,6 +60,28 @@ services:
       - shipri-network
       - nginx-proxy
 
+  coturn:
+    image: coturn/coturn:4.6-alpine
+    container_name: shipri-turn
+    restart: unless-stopped
+    profiles:
+      - turn
+    network_mode: "host"
+    command:
+      - "-c"
+      - "/etc/coturn/turnserver.conf"
+      - "--listening-ip=${TURN_LISTENING_IP:-0.0.0.0}"
+      - "--external-ip=${TURN_EXTERNAL_IP:-}"
+      - "--listening-port=${TURN_LISTENING_PORT:-3478}"
+      - "--tls-listening-port=${TURN_TLS_LISTENING_PORT:-5349}"
+      - "--realm=${TURN_REALM:-turn.shipri.app}"
+      - "--cert=${TURN_TLS_CERT_PATH:-/etc/coturn/certs/fullchain.pem}"
+      - "--pkey=${TURN_TLS_KEY_PATH:-/etc/coturn/certs/privkey.pem}"
+      - "--static-auth-secret=${TURN_SHARED_SECRET:-}"
+    volumes:
+      - ./coturn/turnserver.conf:/etc/coturn/turnserver.conf:ro
+      - ${TURN_CERTS_DIR:-./coturn/certs}:/etc/coturn/certs:ro
+
 networks:
   shipri-network:
     name: shipri-network
