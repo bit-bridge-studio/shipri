@@ -201,11 +201,11 @@ syslog
 
 ## 6. Operational Procedures: Secret Rotation and TLS Certificate Renewal
 
-### 6.1. Endpoint Isolation (`shipri.app:443` vs `turn.shipri.app:443`)
+### 6.1. Endpoint Isolation (`shipri.app:443` vs Dedicated `turn.shipri.app:443` or Shared-IP `5349`)
 
-* Bind Caddy (`shipri-proxy`) exclusively to the web host IP for `shipri.app:443` (HTTPS/WSS).
-* Bind Coturn (`shipri-turn`) via `TURN_LISTENING_IP` and `TURN_EXTERNAL_IP` on a separate public IP for `turn.shipri.app:443` (TURNS TCP/TLS) plus `3478` (UDP/TCP) and relay range `49152-65535/udp`.
-* Before starting `--profile turn`, confirm no listener already occupies `${TURN_LISTENING_IP}:443` or `:3478` (`ss -tulpn | grep -E ':(443|3478)\s'`).
+* **Dedicated TURN IP (`443`)**: Bind Caddy (`shipri-proxy`) or external `nginx-proxy` exclusively to the web host IP for `shipri.app:443` (HTTPS/WSS), and bind Coturn (`shipri-turn`) via `TURN_LISTENING_IP` and `TURN_EXTERNAL_IP` on a separate public IP for `turn.shipri.app:443` (`TURN_TLS_LISTENING_PORT=443`) plus `3478` (UDP/TCP) and relay range `49152-65535/udp`.
+* **Single-IP / Shared `nginx-proxy` VPS (`5349`)**: When `docker-compose.prod.yml` shares a single public IP with `nginx-proxy` listening on `:443`, `coturn` defaults `TURN_TLS_LISTENING_PORT` to `5349` (standard TURNS port) so TURNS TCP/TLS operates cleanly without binding conflict on `:443`, alongside `3478` (UDP/TCP) and `49152-65535/udp`.
+* Before starting `--profile turn`, confirm no listener already occupies `${TURN_LISTENING_IP}:${TURN_TLS_LISTENING_PORT}` or `:${TURN_LISTENING_PORT:-3478}` (`ss -tulpn | grep -E ':(443|5349|3478)\s'`).
 
 ### 6.2. Shared Secret Rotation (`TURN_SHARED_SECRET`)
 
