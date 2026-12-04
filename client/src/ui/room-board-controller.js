@@ -92,6 +92,11 @@ const ERROR_COPY = Object.freeze({
     title: 'Disk quota exceeded',
     message: 'Saving stopped because available local disk quota ran out.',
   },
+  PERSISTENCE_OPEN_FAILED: {
+    title: 'Could not open local download target',
+    message:
+      'Browser temporary storage is unavailable. Retry in a normal browser window or choose a smaller file.',
+  },
   PERSISTENCE_FAILED: {
     title: 'Failed writing file to disk',
     message: 'Retry choosing a writable save location.',
@@ -110,6 +115,7 @@ const GUIDANCE_OVERRIDE_CODES = new Set([
   'LIMIT_EXCEEDED',
   'MISSING_FILE_SYSTEM_ACCESS_API',
   'INSECURE_CONTEXT',
+  'PERSISTENCE_OPEN_FAILED',
 ]);
 
 export function formatErrorCopy(errorObj) {
@@ -363,6 +369,7 @@ export function createRoomBoardController({
             eligible: preEval.canDownload,
             insufficientStorage: preEval.insufficientStorage,
             exceedsProtocolLimit: preEval.exceedsProtocolLimit,
+            exceedsModeLimit: preEval.exceedsModeLimit,
             guidance: preEval.limitGuidance,
           }
         : evaluateFilePersistenceEligibility({
@@ -377,8 +384,11 @@ export function createRoomBoardController({
         ),
         insufficientStorage: eligibility.insufficientStorage,
         exceedsProtocolLimit: eligibility.exceedsProtocolLimit,
+        exceedsModeLimit: Boolean(eligibility.exceedsModeLimit),
         limitGuidance:
-          eligibility.insufficientStorage || eligibility.exceedsProtocolLimit
+          eligibility.insufficientStorage ||
+          eligibility.exceedsProtocolLimit ||
+          eligibility.exceedsModeLimit
             ? eligibility.guidance
             : null,
       });
