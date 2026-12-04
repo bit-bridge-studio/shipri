@@ -7,7 +7,9 @@ import {
   generateMasterKey,
   generateMemberId,
 } from '../src/crypto/fragment-key.js';
+import { generateTransferId } from '../src/crypto/control-codec.js';
 import {
+  BLOB_FALLBACK_MAX_FILE_SIZE_BYTES,
   DEFERRED_PERSISTENCE_EXTENSIONS,
   PROTOCOL_MAX_CHUNKS,
   PROTOCOL_MAX_FILE_SIZE_BYTES,
@@ -133,6 +135,67 @@ describe('Browser capability detection and persistence limits (FF-7)', () => {
     expect(unsupportedBrowser.guidance).toContain('Chromium');
     expect(unsupportedBrowser.guidance).toContain('Service Worker');
     expect(unsupportedBrowser.guidance).toContain('IndexedDB');
+
+    expect(BLOB_FALLBACK_MAX_FILE_SIZE_BYTES).toBe(256 * 1024 * 1024);
+
+    function FakeBlob(parts = [], options = {}) {
+      this.parts = parts;
+      this.type = options.type || '';
+    }
+    class FakeFileSystemFileHandle {
+      async createWritable() {
+        return {};
+      }
+    }
+    const baseBrowserWindow = {
+      isSecureContext: true,
+      Blob: FakeBlob,
+      URL: {
+        createObjectURL: () => 'blob:https://shipri.example/1',
+        revokeObjectURL: () => {},
+      },
+      document: {
+        createElement: () => ({ click() {}, style: {} }),
+      },
+    };
+
+    const opfsProfile = detectBrowserPersistenceProfile({
+      windowObj: {
+        ...baseBrowserWindow,
+        FileSystemFileHandle: FakeFileSystemFileHandle,
+      },
+      navigatorObj: {
+        storage: {
+          getDirectory: async () => ({}),
+        },
+      },
+    });
+    expect(opfsProfile).toMatchObject({
+      supported: true,
+      mode: 'opfs-download',
+      reason: null,
+      guidance: null,
+      maxProtocolFileSizeBytes: PROTOCOL_MAX_FILE_SIZE_BYTES,
+      maxModeFileSizeBytes: PROTOCOL_MAX_FILE_SIZE_BYTES,
+      deferredExtensions: DEFERRED_PERSISTENCE_EXTENSIONS,
+    });
+
+    const blobProfile = detectBrowserPersistenceProfile({
+      windowObj: baseBrowserWindow,
+      navigatorObj: {
+        userAgent:
+          'Mozilla/5.0 (iPad; CPU OS 17_5 like Mac OS X) AppleWebKit/605.1.15 Safari/605.1.15',
+      },
+    });
+    expect(blobProfile).toMatchObject({
+      supported: true,
+      mode: 'blob-download',
+      reason: null,
+      guidance: null,
+      maxProtocolFileSizeBytes: PROTOCOL_MAX_FILE_SIZE_BYTES,
+      maxModeFileSizeBytes: BLOB_FALLBACK_MAX_FILE_SIZE_BYTES,
+      deferredExtensions: DEFERRED_PERSISTENCE_EXTENSIONS,
+    });
   });
 
   it('evaluates file persistence eligibility against capability, available storage, and protocol 256 TiB limit', () => {
@@ -226,8 +289,49 @@ describe('Browser capability detection and persistence limits (FF-7)', () => {
       guidance: null,
       insufficientStorage: false,
       exceedsProtocolLimit: false,
+      exceedsModeLimit: false,
       maxBytes: 1_000_000,
     });
+
+    const blobCap = detectBrowserPersistenceProfile({
+      windowObj: {
+        isSecureContext: true,
+        Blob: function FakeBlob() {},
+        URL: { createObjectURL: () => 'blob:1', revokeObjectURL: () => {} },
+        document: { createElement: () => ({ click() {}, style: {} }) },
+      },
+      navigatorObj: {},
+    });
+    expect(
+      evaluateFilePersistenceEligibility({
+        fileSize: BLOB_FALLBACK_MAX_FILE_SIZE_BYTES,
+        capability: blobCap,
+        storageEstimate: { availableBytes: 10 * 1024 ** 3 },
+      }),
+    ).toMatchObject({
+      eligible: true,
+      reason: null,
+      guidance: null,
+      insufficientStorage: false,
+      exceedsProtocolLimit: false,
+      exceedsModeLimit: false,
+      maxBytes: BLOB_FALLBACK_MAX_FILE_SIZE_BYTES,
+    });
+
+    const overBlobMode = evaluateFilePersistenceEligibility({
+      fileSize: BLOB_FALLBACK_MAX_FILE_SIZE_BYTES + 1,
+      capability: blobCap,
+      storageEstimate: { availableBytes: 10 * 1024 ** 3 },
+    });
+    expect(overBlobMode).toMatchObject({
+      eligible: false,
+      reason: 'LIMIT_EXCEEDED',
+      insufficientStorage: false,
+      exceedsProtocolLimit: false,
+      exceedsModeLimit: true,
+      maxBytes: BLOB_FALLBACK_MAX_FILE_SIZE_BYTES,
+    });
+    expect(overBlobMode.guidance).toContain('256.0 MiB');
   });
 
   it('blocks unsupported browsers and oversized files before showSaveFilePicker or DOWNLOAD_REQUEST', async () => {
@@ -405,6 +509,85 @@ describe('Browser capability detection and persistence limits (FF-7)', () => {
     protocolCapNegotiator.dispose();
     unsupportedNegotiator.dispose();
     supportedNegotiator.dispose();
+
+    // 5. Blob-download browser allows <= 256 MiB and blocks > 256 MiB before DOWNLOAD_REQUEST
+    const blobSent = [];
+    const hugeBlobFileId = generateTransferId();
+    const okBlobFileId = generateTransferId();
+    const blobFiles = new Map([
+      [
+        okBlobFileId,
+        {
+          fileId: okBlobFileId,
+          fileName: 'mobile-photo.jpg',
+          fileSize: 1024,
+          fileType: 'image/jpeg',
+          availability: 'available',
+        },
+      ],
+      [
+        hugeBlobFileId,
+        {
+          fileId: hugeBlobFileId,
+          fileName: 'giant-video.mov',
+          fileSize: BLOB_FALLBACK_MAX_FILE_SIZE_BYTES + 1,
+          fileType: 'video/quicktime',
+          availability: 'available',
+        },
+      ],
+    ]);
+    const blobNegotiator = createDownloadNegotiator({
+      localMemberId: downloaderMemberId,
+      getRemoteMemberId: () => ownerMemberId,
+      remoteBoard: {
+        getEntries: () => Array.from(blobFiles.values()),
+        getEntry: (id) => blobFiles.get(id) ?? null,
+      },
+      localBoard: null,
+      sendControlMessage: async (m) => blobSent.push(m),
+      windowObj: {
+        isSecureContext: true,
+        Blob: function FakeBlob(parts, options) {
+          this.parts = parts;
+          this.type = options?.type || '';
+        },
+        URL: {
+          createObjectURL: () => 'blob:https://shipri.example/ok',
+          revokeObjectURL: () => {},
+        },
+        document: {
+          createElement: () => ({ click() {}, style: {} }),
+        },
+      },
+      navigatorObj: {
+        storage: { estimate: async () => ({ quota: 10 * 1024 ** 3, usage: 0 }) },
+      },
+    });
+    await blobNegotiator.preEvaluateAdvertisements();
+    expect(blobNegotiator.getPreEvaluatedEntry(okBlobFileId)).toMatchObject({
+      canDownload: true,
+      exceedsModeLimit: false,
+    });
+    expect(blobNegotiator.getPreEvaluatedEntry(hugeBlobFileId)).toMatchObject({
+      canDownload: false,
+      exceedsModeLimit: true,
+      limitReason: 'LIMIT_EXCEEDED',
+    });
+
+    const overBlobRes = await blobNegotiator.requestRemoteFile(hugeBlobFileId);
+    expect(overBlobRes).toMatchObject({
+      ok: false,
+      code: 'LIMIT_EXCEEDED',
+    });
+    expect(overBlobRes.guidance).toContain('256.0 MiB');
+    expect(blobSent).toHaveLength(0);
+
+    const okBlobRes = await blobNegotiator.requestRemoteFile(okBlobFileId);
+    expect(okBlobRes.ok).toBe(true);
+    expect(blobSent).toHaveLength(1);
+    expect(blobSent[0].type).toBe('DOWNLOAD_REQUEST');
+
+    blobNegotiator.dispose();
     localBoard.dispose();
     remoteBoard.dispose();
   });
@@ -488,5 +671,116 @@ describe('Browser capability detection and persistence limits (FF-7)', () => {
     );
     expect(supportedHtml).toMatch(/disabled=""[^>]*aria-label="Download too-large\.iso"|aria-label="Download too-large\.iso"[^>]*disabled=""/);
     expect(supportedHtml).not.toMatch(/disabled=""[^>]*aria-label="Download notes\.txt"|aria-label="Download notes\.txt"[^>]*disabled=""/);
+
+    class FakeHandle {
+      async createWritable() {
+        return {};
+      }
+    }
+    const opfsHtml = renderToStaticMarkup(
+      React.createElement(RoomBoardApp, {
+        initialState: createInitialRoomBoardUiState({
+          connectionStatus: 'connected',
+          peerState: 'connected',
+          peerReady: true,
+          roomId: 'ship-8d12',
+          capability: detectBrowserPersistenceProfile({
+            windowObj: {
+              isSecureContext: true,
+              Blob: function FakeBlob() {},
+              URL: { createObjectURL: () => 'blob:1', revokeObjectURL: () => {} },
+              document: { createElement: () => ({ click() {}, style: {} }) },
+              FileSystemFileHandle: FakeHandle,
+            },
+            navigatorObj: {
+              storage: { getDirectory: async () => ({}) },
+            },
+          }),
+          remoteFiles: [
+            {
+              fileId: 'dddddddddddddddddddddd',
+              fileName: 'clip.mp4',
+              fileSize: 4096,
+              fileType: 'video/mp4',
+              availability: 'available',
+            },
+          ],
+        }),
+      }),
+    );
+    expect(opfsHtml).toContain('Browser storage streaming active (OPFS)');
+    expect(opfsHtml).not.toMatch(
+      /disabled=""[^>]*aria-label="Download clip\.mp4"|aria-label="Download clip\.mp4"[^>]*disabled=""/,
+    );
+
+    const blobHtml = renderToStaticMarkup(
+      React.createElement(RoomBoardApp, {
+        initialState: createInitialRoomBoardUiState({
+          connectionStatus: 'connected',
+          peerState: 'connected',
+          peerReady: true,
+          roomId: 'ship-8d12',
+          capability: detectBrowserPersistenceProfile({
+            windowObj: {
+              isSecureContext: true,
+              Blob: function FakeBlob() {},
+              URL: { createObjectURL: () => 'blob:1', revokeObjectURL: () => {} },
+              document: { createElement: () => ({ click() {}, style: {} }) },
+            },
+            navigatorObj: {},
+          }),
+          remoteFiles: [
+            {
+              fileId: 'eeeeeeeeeeeeeeeeeeeeee',
+              fileName: 'ipad-photo.heic',
+              fileSize: 2048,
+              fileType: 'image/heic',
+              availability: 'available',
+            },
+            {
+              fileId: 'ffffffffffffffffffffff',
+              fileName: 'too-big-mobile.zip',
+              fileSize: BLOB_FALLBACK_MAX_FILE_SIZE_BYTES + 1,
+              fileType: 'application/zip',
+              availability: 'available',
+              exceedsModeLimit: true,
+              limitGuidance:
+                'File exceeds the 256.0 MiB (268435456 bytes) browser memory fallback limit.',
+            },
+          ],
+          transfers: [
+            {
+              transferId: 't-blob-done',
+              fileId: 'eeeeeeeeeeeeeeeeeeeeee',
+              fileName: 'ipad-photo.heic',
+              totalBytes: 2048,
+              bytesTransferred: 2048,
+              progressPercent: 100,
+              bytesPerSecond: 0,
+              etaSeconds: null,
+              role: 'downloader',
+              directionLabel: 'downloading',
+              state: 'completed',
+              downloadUrl: 'blob:https://shipri.example/completed-1',
+              persistenceMode: 'blob-download',
+            },
+          ],
+        }),
+      }),
+    );
+    expect(blobHtml).toContain(
+      'Browser compatibility download active (up to 256 MiB per file)',
+    );
+    expect(blobHtml).toContain('browser memory fallback limit');
+    expect(blobHtml).not.toMatch(
+      /disabled=""[^>]*aria-label="Download ipad-photo\.heic"|aria-label="Download ipad-photo\.heic"[^>]*disabled=""/,
+    );
+    expect(blobHtml).toMatch(
+      /disabled=""[^>]*aria-label="Download too-big-mobile\.zip"|aria-label="Download too-big-mobile\.zip"[^>]*disabled=""/,
+    );
+    expect(blobHtml).toContain('href="blob:https://shipri.example/completed-1"');
+    expect(blobHtml).toContain('download="ipad-photo.heic"');
+    expect(blobHtml).toContain('aria-label="Save ipad-photo.heic"');
+    expect(blobHtml).toContain('Save File');
   });
 });

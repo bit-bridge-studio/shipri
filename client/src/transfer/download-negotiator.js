@@ -125,6 +125,7 @@ export function createDownloadNegotiator({
       ),
       insufficientStorage: eligibility.insufficientStorage,
       exceedsProtocolLimit: eligibility.exceedsProtocolLimit,
+      exceedsModeLimit: Boolean(eligibility.exceedsModeLimit),
       limitReason: eligibility.reason,
       limitGuidance: eligibility.guidance,
       effectiveMaxBytes: eligibility.maxBytes,
@@ -153,8 +154,10 @@ export function createDownloadNegotiator({
         prev.canDownload !== next.canDownload ||
         prev.insufficientStorage !== next.insufficientStorage ||
         prev.exceedsProtocolLimit !== next.exceedsProtocolLimit ||
+        prev.exceedsModeLimit !== next.exceedsModeLimit ||
         prev.limitGuidance !== next.limitGuidance ||
         prev.capability.supported !== next.capability.supported ||
+        prev.capability.mode !== next.capability.mode ||
         prev.storageEstimate.availableBytes !== next.storageEstimate.availableBytes
       ) {
         changed = true;
@@ -278,7 +281,10 @@ export function createDownloadNegotiator({
     pendingIncomingPrepare = true;
     const openPromise = openSaveTargetSynchronously({
       fileName: entry.fileName,
+      fileType: entry.fileType,
+      fileSize: entry.fileSize,
       windowObj,
+      navigatorObj,
     });
 
     return openPromise.then(async (openResult) => {

@@ -421,12 +421,17 @@ export default function RoomBoardApp({ controller, initialState } = {}) {
 
               {uiState.capability?.supported ? (
                 <p className="board-inline-hint">
-                  Direct-to-disk saving active.{' '}
+                  {uiState.capability.mode === 'opfs-download'
+                    ? 'Browser storage streaming active (OPFS). Files save automatically or via Save File when complete. '
+                    : uiState.capability.mode === 'blob-download'
+                      ? 'Browser compatibility download active (up to 256 MiB per file). Tap Save File when complete if your browser does not save automatically. '
+                      : 'Direct-to-disk saving active. '}
                   {typeof uiState.storageEstimate?.availableBytes === 'number'
                     ? `Estimated available storage: ${formatBytes(
                         uiState.storageEstimate.availableBytes,
                       )}.`
-                    : uiState.capability.maxProtocolFileSizeBytes
+                    : uiState.capability.mode !== 'blob-download' &&
+                        uiState.capability.maxProtocolFileSizeBytes
                       ? `Protocol file size limit: ${formatBytes(
                           uiState.capability.maxProtocolFileSizeBytes,
                         )}.`
@@ -452,7 +457,9 @@ export default function RoomBoardApp({ controller, initialState } = {}) {
                     const isAvailable =
                       file.availability === 'available' && uiState.peerReady;
                     const limitBlocked = Boolean(
-                      file.insufficientStorage || file.exceedsProtocolLimit,
+                      file.insufficientStorage ||
+                        file.exceedsProtocolLimit ||
+                        file.exceedsModeLimit,
                     );
                     const disabled =
                       !isAvailable ||
@@ -562,6 +569,17 @@ export default function RoomBoardApp({ controller, initialState } = {}) {
                         </span>
 
                         <div className="transfer-controls">
+                          {transfer.state === 'completed' &&
+                          transfer.downloadUrl ? (
+                            <a
+                              href={transfer.downloadUrl}
+                              download={transfer.fileName}
+                              className="btn-primary board-save-link"
+                              aria-label={`Save ${transfer.fileName}`}
+                            >
+                              Save File
+                            </a>
+                          ) : null}
                           {isActive ? (
                             <button
                               type="button"

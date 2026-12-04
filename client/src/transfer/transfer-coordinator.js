@@ -216,6 +216,8 @@ export function createTransferCoordinator({
             bytesTransferred: rxState.lastPersistedPlaintextOffset,
             epoch: rxState.epoch,
             errorCode: rxState.errorCode,
+            downloadUrl: rxState.downloadUrl,
+            persistenceMode: rxState.persistenceMode,
           });
           emitChange();
         },
