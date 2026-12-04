@@ -339,7 +339,9 @@ describe('POC staging Docker and Compose build configuration', () => {
 
     expect(prodCompose).not.toMatch(/^\s*ports:/m);
     expect(prodCompose).not.toMatch(/TURN_SHARED_SECRET=[A-Za-z0-9+/=_-]{8,}/);
-    expect(prodCompose).not.toContain('coturn');
+    expect(prodCompose).toMatch(
+      /coturn:[\s\S]*profiles:\s*\n\s*-\s*turn|coturn:[\s\S]*profiles:\s*\[\s*["']?turn["']?\s*\]/,
+    );
 
     expect(standaloneCompose).not.toMatch(/5001:5001/);
     expect(standaloneCompose).not.toMatch(/TURN_SHARED_SECRET=[A-Za-z0-9+/=_-]{8,}/);

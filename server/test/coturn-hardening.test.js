@@ -59,6 +59,30 @@ describe('BE-6 Coturn hardening and NAT traversal validation', () => {
     expect(compose).toContain('/etc/coturn/certs:ro');
   });
 
+  test('configures hardened opt-in Coturn turn profile in docker-compose.prod.yml without committed secrets', () => {
+    const prodCompose = readRepoFile('docker-compose.prod.yml');
+
+    expect(prodCompose).not.toContain('your_super_secret_here');
+    expect(prodCompose).toContain('image: coturn/coturn:4.6-alpine');
+    expect(prodCompose).toContain('profiles:');
+    expect(prodCompose).toContain('- turn');
+    expect(prodCompose).toContain('network_mode: "host"');
+    expect(prodCompose).toContain('./coturn/turnserver.conf:/etc/coturn/turnserver.conf:ro');
+    expect(prodCompose).toContain('${TURN_CERTS_DIR:-./coturn/certs}:/etc/coturn/certs:ro');
+    expect(prodCompose).toContain('--listening-ip=${TURN_LISTENING_IP:-0.0.0.0}');
+    expect(prodCompose).toContain('--external-ip=${TURN_EXTERNAL_IP:-}');
+    expect(prodCompose).toContain('--listening-port=${TURN_LISTENING_PORT:-3478}');
+    expect(prodCompose).toContain('--tls-listening-port=${TURN_TLS_LISTENING_PORT:-5349}');
+    expect(prodCompose).toContain('--realm=${TURN_REALM:-turn.shipri.app}');
+    expect(prodCompose).toContain(
+      '--cert=${TURN_TLS_CERT_PATH:-/etc/coturn/certs/fullchain.pem}',
+    );
+    expect(prodCompose).toContain(
+      '--pkey=${TURN_TLS_KEY_PATH:-/etc/coturn/certs/privkey.pem}',
+    );
+    expect(prodCompose).toContain('--static-auth-secret=${TURN_SHARED_SECRET:-}');
+  });
+
   test('validates UDP/TCP TURN and TLS TURNS URLs and rejects expired or invalid HMAC-SHA1 credentials', () => {
     const config = loadConfig({
       NODE_ENV: 'production',

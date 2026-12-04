@@ -515,12 +515,12 @@ interface FullBackendDeploymentEnv {
 ### 6.1. Pre-Startup Production Checklist and Privacy Boundaries
 
 Before running `docker compose up -d` (or `docker compose --profile turn up -d`) on the production server:
-1. Point your domain (e.g., `shipri.app`) to your VPS IP address (`A`/`AAAA` record), and point `turn.shipri.app` to its dedicated non-conflicting endpoint if using TURNS on port `443`.
+1. Point your domain (e.g., `shipri.app`) to your VPS IP address (`A`/`AAAA` record). When running Coturn alongside an external `nginx-proxy` on a single-IP VPS (`docker-compose.prod.yml`), keep `TURN_TLS_LISTENING_PORT=5349` so TURNS does not conflict with `443/tcp`; when using a dedicated TURN IP/subdomain (`turn.shipri.app`), set `TURN_TLS_LISTENING_PORT=443`.
 2. Inject `TURN_SHARED_SECRET` through an uncommitted host `.env` file or secret manager matching Coturn `static-auth-secret`. Never commit `.env` files, placeholder secrets, or private keys.
 3. Configure `TRUST_PROXY` (`1` or explicit proxy subnet when behind Caddy or external `nginx-proxy`, `false` otherwise) and restrict `ALLOWED_ORIGINS` strictly to production `https://shipri.app` origins (no wildcards `*`).
-4. Ensure firewall rules open `80/tcp` and `443/tcp` for Caddy/`nginx-proxy`, `3478` (UDP/TCP) and configured Coturn relay ports (plus `443/tcp` on `turn.shipri.app` if enabled), while keeping internal `5001/tcp` (`shipri-server`) unexposed externally.
-5. Configure `coturn/turnserver.conf` with the external IP, realm (`turn.shipri.app`), TLS certificate paths, and bandwidth quotas defined in `nat_traversal_strategy.md` Section `4`.
-6. Confirm `GET /health` exposes only `{ status, roomsCount }` (`Cache-Control: no-store`), and ensure proxy/container logs never record `authToken`, `authVerifier`, `TURN_SHARED_SECRET`, TURN credentials, `#key=` URL fragments, client IPs in app logs, unnecessary `socket.id` values, or WebRTC `signalData`.
+4. Ensure firewall rules open `80/tcp` and `443/tcp` for Caddy/`nginx-proxy`, `3478` (UDP/TCP), `5349/tcp` (or `443/tcp` on a dedicated TURN IP), and the Coturn relay range `49152-65535/udp`, while keeping internal `5001/tcp` (`shipri-server`) unexposed externally.
+5. For `docker-compose.prod.yml`, enable the built-in `coturn` profile by setting `COMPOSE_PROFILES=turn` (or running `docker compose -f docker-compose.prod.yml --profile turn up -d --build`) and configuring `TURN_EXTERNAL_IP`, `TURN_REALM`, `TURN_TLS_LISTENING_PORT`, and mounted certificates in `${TURN_CERTS_DIR:-./coturn/certs}`.
+6. Confirm `GET /health` exposes only `{ status, roomsCount }` (`Cache-Control: no-store`), verify production TURN config via `SMOKE_BASE_URL=https://your-domain SMOKE_ORIGIN=https://your-domain SMOKE_REQUIRE_TURN=true npm --prefix server run smoke:staging` (which generates an ephemeral `authVerifier` cleanly even when `REQUIRE_ROOM_AUTH=true`), and ensure proxy/container logs never record `authToken`, `authVerifier`, `TURN_SHARED_SECRET`, TURN credentials, `#key=` URL fragments, client IPs in app logs, unnecessary `socket.id` values, or WebRTC `signalData`.
 
 ### 6.2. Operational Endpoints, Graceful Shutdown, and Rollback Verification (`BE-7`)
 
@@ -535,6 +535,7 @@ Before running `docker compose up -d` (or `docker compose --profile turn up -d`)
      docker compose -f docker-compose.yml config -q
      docker compose -f docker-compose.yml --profile turn config -q
      docker compose -f docker-compose.prod.yml config -q
+     docker compose -f docker-compose.prod.yml --profile turn config -q
      ```
   2. Validate server syntax and automated acceptance checks before deploying:
      ```bash
