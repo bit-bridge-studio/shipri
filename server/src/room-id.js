@@ -5,7 +5,9 @@ import {
   isValidAuthToken,
 } from './room-auth.js';
 
-export const ROOM_ID_PATTERN = /^ship-[a-f0-9]{4}$/;
+export const ROOM_ID_ALPHABET = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
+export const ROOM_ID_LENGTH = 5;
+export const ROOM_ID_PATTERN = /^[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{5}$/;
 export const PEER_ID_PATTERN = /^peer-[a-f0-9]{16}$/;
 export const MAX_ROOM_ID_ATTEMPTS = 65_536;
 export const SIGNAL_DATA_MAX_BYTES = 65_536;
@@ -20,11 +22,15 @@ function isPlainObject(value) {
 }
 
 /**
- * Generates a canonical `ship-[a-f0-9]{4}` room identifier using Node.js CSPRNG.
+ * Generates a canonical 5-character uppercase unambiguous room identifier using Node.js CSPRNG.
  */
 export function generateRoomId(randomBytesFn = randomBytes) {
-  const bytes = randomBytesFn(2);
-  return `ship-${bytes.toString('hex')}`;
+  const bytes = randomBytesFn(ROOM_ID_LENGTH);
+  let roomId = '';
+  for (let index = 0; index < ROOM_ID_LENGTH; index += 1) {
+    roomId += ROOM_ID_ALPHABET[bytes[index] & 0x1f];
+  }
+  return roomId;
 }
 
 /**
@@ -36,7 +42,7 @@ export function generatePeerId(randomBytesFn = randomBytes) {
 }
 
 /**
- * Checks whether a value matches the canonical `ship-[a-f0-9]{4}` room ID format.
+ * Checks whether a value matches the canonical 5-character uppercase room ID format.
  */
 export function isValidRoomId(value) {
   return typeof value === 'string' && ROOM_ID_PATTERN.test(value);

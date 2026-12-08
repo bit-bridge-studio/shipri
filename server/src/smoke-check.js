@@ -7,7 +7,7 @@ import { deriveRoomAuthFromMasterSecret } from './room-auth.js';
 export const DEFAULT_STAGING_BASE_URL = 'https://poc.shipri.app';
 export const DEFAULT_SMOKE_TIMEOUT_MS = 5_000;
 
-const CANONICAL_ROOM_ID_PATTERN = /^ship-[a-f0-9]{4}$/;
+const CANONICAL_ROOM_ID_PATTERN = /^[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{5}$/;
 
 function validateBaseUrl(rawBaseUrl) {
   if (rawBaseUrl === undefined) {
