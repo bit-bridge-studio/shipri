@@ -89,7 +89,8 @@ describe('BE-5 reproducible Docker and deployment configuration', () => {
     expect(caddyfile).toContain('respond /metrics 404');
 
     expect(nginxConf).toContain('location = /ready');
-    expect(nginxConf).toContain('proxy_pass http://server:5001/ready;');
+    expect(nginxConf).toContain('proxy_pass http://shipri-server:5001/ready;');
+    expect(nginxConf).not.toContain('http://server:5001');
     expect(nginxConf).toContain('location = /metrics');
     expect(nginxConf).toContain('return 404;');
     expect(nginxConf).toContain('${SHIPRI_ENV_HEADER}');
