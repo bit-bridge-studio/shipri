@@ -55,7 +55,7 @@ Each peer also generates a persistent room-session `memberId` (16 random CSPRNG 
 
 ### 2.2. URL Hash Fragment (`#key=`) & Reload Recovery Lifecycle
 The share link places the master secret strictly in the URL fragment:
-`https://shipri.app/room/ship-83a1#key=<43-char-base64url-master-secret>`
+`https://shipri.app/room/K7M9P#key=<43-char-base64url-master-secret>`
 
 1. **Fragment-Only Transport**: Per RFC 3986, URL fragments stay strictly client-side and are never sent in HTTP requests, WebSocket handshakes, or `Referer` headers. No authorization token or key material may ever appear in URL paths or query parameters.
 2. **Immediate Address-Bar Cleanup**: Immediately after extracting `#key=` on room entry, the client removes the fragment with:
@@ -76,7 +76,7 @@ All cryptographic secrets derive from the single 256-bit `masterKeyBytes` via We
 | Per-Transfer-Epoch Binary Chunks | `utf8("shipri:${roomId}")` | `utf8("shipri-file-chunks-v1:${transferId}:${direction}:${epoch}")` | 256-bit non-extractable `AES-GCM` key (`encrypt`, `decrypt`) unique to one `(roomId, transferId, direction, epoch)`. |
 
 Where:
-* `roomId`: canonical `ship-[a-f0-9]{4}` room identifier.
+* `roomId`: canonical 5-character uppercase unambiguous room identifier (`^[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{5}$`).
 * `transferId`: 16-byte CSPRNG transfer identifier encoded as 22-char unpadded `base64url` (and raw 16 bytes in binary frame headers).
 * `direction`: protocol-stable owner-to-downloader token `"${ownerMemberId}->${downloaderMemberId}"` (never derived from `socket.id` or `offerer`/`answerer`).
 * `epoch`: unsigned 32-bit integer starting at `1`, strictly incremented (`epoch + 1`) on every resume attempt before any chunk index can be re-sent.

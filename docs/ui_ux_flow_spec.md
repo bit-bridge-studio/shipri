@@ -7,7 +7,7 @@ Shipri presents a two-peer room with an encrypted shared file board (`FF-0`). Th
 ## 1. Room Entry & Key Lifecycle
 
 ### Create room
-The creating peer generates a 256-bit CSPRNG master secret and persistent 16-byte `memberId`, derives the HKDF `shipri-room-auth-v1` `authVerifier`, creates the room via Socket.IO, caches `{ masterKeyBase64Url, memberId }` in tab-scoped `sessionStorage` keyed by `roomId`, displays the shareable URL (`https://shipri.app/room/ship-xxxx#key=...`) plus QR code, and enters the room board immediately.
+The creating peer generates a 256-bit CSPRNG master secret and persistent 16-byte `memberId`, derives the HKDF `shipri-room-auth-v1` `authVerifier`, creates the room via Socket.IO, caches `{ masterKeyBase64Url, memberId }` in tab-scoped `sessionStorage` keyed by `roomId`, displays the shareable URL (`https://shipri.app/room/K7M9P#key=...`) plus QR code, and enters the room board immediately.
 
 ### Join room
 The joining peer opens the shared link, extracts `#key=...` from the URL fragment, immediately strips the fragment from the address bar via `window.history.replaceState(null, '', window.location.pathname)`, caches `{ masterKeyBase64Url, memberId }` in tab-scoped `sessionStorage` for same-tab reload recovery, derives `authToken` via HKDF `shipri-room-auth-v1`, joins via Socket.IO, and enters the same room board.
@@ -24,7 +24,7 @@ The main screen contains:
 
 * room connection state (`waiting_for_peer`, `connected`, `reconnecting`) and direct vs. relayed (`TURN`) indicator with relay bandwidth notice when relayed;
 * copy-link and offline browser QR controls (`client/src/ui/qr-code.js`, `client/src/ui/RoomBoardApp.jsx`, `client/src/ui/room-board-controller.js`) copying or encoding the full `#key=` URL locally on demand without exposing it in the visible address bar;
-* room entry controls supporting either canonical `ship-xxxx` room IDs or pasted invite URLs containing `#key=` (`parseRoomEntryInput`);
+* room entry controls supporting either canonical 5-character room codes (`K7M9P`, normalized case-insensitively) or pasted invite URLs containing `#key=` (`parseRoomEntryInput`);
 * a keyboard-accessible drag-and-drop dropzone (`tabIndex={0}`, `Enter`/`Space`) and file picker available to either peer at any time;
 * cards for local files (`Shared by you`) with `Remove` action;
 * cards for decrypted remote files (`Available from peer`) with `Download` action and pre-evaluated browser capability/limit status;
@@ -77,3 +77,17 @@ Each transfer row is keyed by `transferId` and displays:
 * Reconnection restores the encrypted board via `PEER_HELLO` + `BOARD_SYNC` and resumes eligible transfers via `RESUME_REQUEST` / `RESUME_ACCEPTED` with cryptographic epoch rotation from the last persisted chunk.
 * A failed, rejected, or cancelled transfer isolates its error state strictly to its own progress row.
 * Keyboard navigation, visible focus rings, ARIA live status announcements (`role="status"` / `aria-live="polite"`), and responsive mobile/desktop layouts are required for every board and transfer action.
+
+---
+
+## 6. Planned Post-MVP UX Enhancements (`Nearby` Discovery & `Local LAN P2P` Indicator)
+
+> [!NOTE]
+> **Status: Planned / Post-MVP** - not rendered in the frozen v1 UI. Share link and offline QR invite remain universal defaults.
+
+1. **Opt-In Room Discovery Toggle (`Visible on this network`)**:
+   * Off by default inside an active waiting room; shows concise inline guidance explaining that while enabled, anyone behind the same router or shared public Wi-Fi IP can see the 5-character `roomId` (`K7M9P`) and join directly (with zero filenames exposed). Visibility turns off automatically as soon as a peer joins.
+2. **Entry-Screen `Rooms on this network` List**:
+   * Displays discoverable waiting rooms in the same ephemeral network group with `roomId` (`K7M9P`) and a single-click `Join` button (no PIN entry and no secondary approval prompt), while preserving `Copy Share Link` and `Show QR Code` whenever VPNs, Private Relay, or IPv4/IPv6 differences hide a device from local discovery.
+3. **Local LAN Path Badge (`Local LAN P2P`)**:
+   * Extends the existing `Direct P2P` / `TURN Relay` path pill using `RTCPeerConnection.getStats()` active candidate-pair inspection to label direct `host <-> host` local-router pairs as `Local LAN P2P`, making it immediately clear when high-speed local-network transfers bypass the internet and TURN relay.

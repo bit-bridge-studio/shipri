@@ -27,7 +27,7 @@ stateDiagram-v2
 ## 2. Room Rules
 
 1. Room capacity is exactly two active connections.
-2. Room IDs use `ship-[a-f0-9]{4}`, generated via Node.js `crypto.randomBytes(2)` and verified unique against active rooms before allocation.
+2. Room IDs use a 5-character unambiguous uppercase code matching `^[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{5}$` (`32^5 = 33,554,432` combinations, omitting `0`, `O`, `1`, and `I`), generated via Node.js `crypto.randomBytes(5)` with bit-masked 5-bit uniform indexing (no modulo bias) and verified unique against active rooms before allocation.
 3. Production room authorization is independent from the short room ID.
 4. Both members may relay signaling data only to the other active member.
 5. A third connection receives `ROOM_FULL`.
@@ -58,7 +58,7 @@ The Backend POC does not expire a waiting or connected room by TTL and does not 
 
 Full backend development (`backend_development_plan.md`) preserves the accepted Backend POC lifecycle (`WaitingForPeer`, `Connected`, `Absent`), equal-peer model, `offerer`/`answerer` negotiation duties, `room:leave`, `peer:left`, `signal:forward`, `signal:receive`, `ice:get`, `ice:credentials`, and `room:error` semantics without breaking the frontend prototype, except for three explicit production extensions:
 
-1. **Security-Driven Room Authorization Migration (`room:create` and `room:join`)**: Because `ship-[a-f0-9]{4}` has only 65,536 values, an unauthenticated `room:join` allows room enumeration and second-peer slot denial of service (`architectural_audit.md` Sections `1.2` and `1.3`). Production defaults `REQUIRE_ROOM_AUTH=true`, requiring `authVerifier` on `room:create` and `authToken` on `room:join`. An explicit `REQUIRE_ROOM_AUTH=false` compatibility toggle may remain available only for non-production local or POC regression tests (`NODE_ENV=production` must reject `REQUIRE_ROOM_AUTH=false` at startup).
+1. **Security-Driven Room Authorization Migration (`room:create` and `room:join`)**: Historically in v1 (`ship-[a-f0-9]{4}` = `65,536` values), unauthenticated `room:join` allowed trivial room enumeration (`architectural_audit.md` Sections `1.2` and `1.3`). Production defaults `REQUIRE_ROOM_AUTH=true`, requiring `authVerifier` on `room:create` and `authToken` on `room:join`, while canonical room IDs now use the 5-character `33.5M` space (`^[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{5}$`). An explicit `REQUIRE_ROOM_AUTH=false` compatibility toggle may remain available only for non-production local or POC regression tests (`NODE_ENV=production` must reject `REQUIRE_ROOM_AUTH=false` at startup).
 2. **Dynamic TURN Entries in `ice:credentials`**: `ice:credentials` retains the POC `IceCredentialsPayload` shape while adding short-lived HMAC-SHA1 TURN entries (`username`, `credential`) alongside STUN endpoints (`nat_traversal_strategy.md` Section `3`).
 3. **Abuse-Control Error & Operational Limits**: `room:error` adds `RATE_LIMITED`, and `activeRooms` enforces `MAX_ROOMS`, `ROOM_IDLE_TTL_MS`, `ROOM_MAX_LIFETIME_MS`, and per-IP `room:create` rate limiting.
 
@@ -72,7 +72,7 @@ Shipri separates room access control from both the short public `roomId` and E2E
   * `salt`: UTF-8 bytes of `"shipri-room-auth-salt-v1"` (constant domain salt independent of `roomId`)
   * `info`: UTF-8 bytes of `"shipri-room-auth-v1"`
   * `length`: `256` bits (`32` bytes)
-* **Cryptographic Separation from E2EE Keys**: `security_e2ee_spec.md` Section `2.2` derives `shipri-board-metadata-v1`, `shipri-control-v1`, and `shipri-file-chunks-v1` AES-GCM keys using per-room `salt: "shipri:${roomId}"` and distinct `info` labels. Because HKDF-SHA256 is one-way with disjoint `salt` and `info` inputs, exposing `authToken` or `authVerifier` to the untrusted signaling server reveals neither `masterKeyBytes` nor any E2EE key, and remains mathematically independent of `ship-[a-f0-9]{4}`.
+* **Cryptographic Separation from E2EE Keys**: `security_e2ee_spec.md` Section `2.2` derives `shipri-board-metadata-v1`, `shipri-control-v1`, and `shipri-file-chunks-v1` AES-GCM keys using per-room `salt: "shipri:${roomId}"` and distinct `info` labels. Because HKDF-SHA256 is one-way with disjoint `salt` and `info` inputs, exposing `authToken` or `authVerifier` to the untrusted signaling server reveals neither `masterKeyBytes` nor any E2EE key, and remains mathematically independent of the 5-character `roomId`.
 * **Production Client Authorization Lifecycle (`client/src/crypto/room-auth.js`)**: `deriveRoomAuthCredentials`, `buildRoomShareUrl`, and `createRoomAuthorizationSession` derive `{ authToken, authVerifier }` via Web Crypto HKDF-SHA256, construct `#key=`-only share URLs with zero path/query token leakage, attach `{ authVerifier }` to `room:create` and `{ roomId, authToken }` to `room:join`, and clear active credentials on `room:leave` or terminal authorization errors without logging tokens.
 * **Client-Side Diagnostic Mode (`FP-6`)**: During Part 3 prototype testing before E2EE is implemented (`frontend_prototype_plan.md` Section `6`), the diagnostic client generates an independent 32-byte CSPRNG `authToken` (never claiming E2EE) or lets a tester override `authToken` manually to exercise authorization failures.
 * **Verifier Hashing & Constant-Time Comparison**:
@@ -110,8 +110,8 @@ The schema declarations below use TypeScript notation for readability only. The 
 Shared schema aliases:
 
 ```typescript
-// Canonical short room identifier visible to both browser peers.
-type RoomId = `ship-${string}`; // Must match ship-[a-f0-9]{4}.
+// Canonical short 5-character room identifier visible to both browser peers.
+type RoomId = string; // Must match ^[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{5}$.
 
 // Backend-generated peer identifier. Clients must treat it as opaque.
 type PeerId = string; // Opaque to clients.
@@ -172,7 +172,7 @@ Server to creating client:
 {
   "event": "room:created",
   "payload": {
-    "roomId": "ship-83a1",
+    "roomId": "K7M9P",
     "peerId": "opaque_peer_id",
     "negotiationDuty": "offerer"
   }
@@ -210,7 +210,7 @@ Client to server (Full Backend Production with `REQUIRE_ROOM_AUTH=true`):
 {
   "event": "room:join",
   "payload": {
-    "roomId": "ship-83a1",
+    "roomId": "K7M9P",
     "authToken": "base64url_43_char_derived_room_auth_token"
   }
 }
@@ -222,7 +222,7 @@ Client to server (Backend POC compatibility mode when `REQUIRE_ROOM_AUTH=false` 
 {
   "event": "room:join",
   "payload": {
-    "roomId": "ship-83a1"
+    "roomId": "K7M9P"
   }
 }
 ```
@@ -233,7 +233,7 @@ Server to joining client:
 {
   "event": "room:joined",
   "payload": {
-    "roomId": "ship-83a1",
+    "roomId": "K7M9P",
     "peerId": "opaque_peer_id",
     "negotiationDuty": "answerer"
   }
@@ -246,7 +246,7 @@ Server to existing room member:
 {
   "event": "peer:joined",
   "payload": {
-    "roomId": "ship-83a1",
+    "roomId": "K7M9P",
     "peerId": "opaque_peer_id"
   }
 }
@@ -297,7 +297,7 @@ Client to server:
 {
   "event": "room:leave",
   "payload": {
-    "roomId": "ship-83a1"
+    "roomId": "K7M9P"
   }
 }
 ```
@@ -308,7 +308,7 @@ Server to remaining room member:
 {
   "event": "peer:left",
   "payload": {
-    "roomId": "ship-83a1",
+    "roomId": "K7M9P",
     "peerId": "opaque_peer_id",
     "reason": "leave"
   }
@@ -349,7 +349,7 @@ Client to server:
 {
   "event": "signal:forward",
   "payload": {
-    "roomId": "ship-83a1",
+    "roomId": "K7M9P",
     "signalData": {}
   }
 }
@@ -361,7 +361,7 @@ Server to the other active room member:
 {
   "event": "signal:receive",
   "payload": {
-    "roomId": "ship-83a1",
+    "roomId": "K7M9P",
     "peerId": "opaque_peer_id",
     "signalData": {}
   }
@@ -428,7 +428,7 @@ Client to server:
 {
   "event": "ice:get",
   "payload": {
-    "roomId": "ship-83a1"
+    "roomId": "K7M9P"
   }
 }
 ```
@@ -439,7 +439,7 @@ Backend POC server to requesting client (development STUN-only):
 {
   "event": "ice:credentials",
   "payload": {
-    "roomId": "ship-83a1",
+    "roomId": "K7M9P",
     "iceServers": [
       {
         "urls": [
@@ -458,7 +458,7 @@ Full Backend Production server to requesting client (STUN + time-limited HMAC-SH
 {
   "event": "ice:credentials",
   "payload": {
-    "roomId": "ship-83a1",
+    "roomId": "K7M9P",
     "iceServers": [
       {
         "urls": [
@@ -472,7 +472,7 @@ Full Backend Production server to requesting client (STUN + time-limited HMAC-SH
           "turn:turn.shipri.app:3478?transport=tcp",
           "turns:turn.shipri.app:443?transport=tcp"
         ],
-        "username": "1785239200:ship-83a1-peer_opaque",
+        "username": "1785239200:K7M9P-peer_opaque",
         "credential": "computed_hmac_sha1_base64_signature"
       }
     ]
@@ -511,7 +511,7 @@ Server to client:
 {
   "event": "room:error",
   "payload": {
-    "roomId": "ship-83a1",
+    "roomId": "K7M9P",
     "code": "ROOM_NOT_FOUND",
     "message": "Room not found."
   }
@@ -569,7 +569,7 @@ Validation precedence order:
   4. **Room capacity check (`SERVER_BUSY`)**: after purging any expired rooms, reject if `activeRooms.size >= MAX_ROOMS`.
 * **For room-targeted events (`room:join`, `room:leave`, `signal:forward`, `ice:get`)**:
   1. **Payload shape and non-`roomId` fields (`INVALID_PAYLOAD`)**: plain object, no unsupported fields, non-empty `authToken` (`1..256` chars) on `room:join` when `REQUIRE_ROOM_AUTH=true`, and plain-object `signalData` on `signal:forward`.
-  2. **Canonical `roomId` format (`INVALID_ROOM_ID`)**: string matching `^ship-[a-f0-9]{4}$`.
+  2. **Canonical `roomId` format (`INVALID_ROOM_ID`)**: string matching `^[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{5}$`.
   3. **Active room & lazy TTL/lifetime check (`ROOM_NOT_FOUND`)**: room must exist and satisfy `now < room.expiresAt && now < room.maxExpiresAt`; expired rooms are deleted before rejecting with `ROOM_NOT_FOUND`.
   4. **Room authorization and membership (`UNAUTHORIZED`)**: on `room:join`, reject if the socket already belongs to a room OR if `room.authVerifierHash !== null` and `SHA-256(authToken)` fails `crypto.timingSafeEqual` against `room.authVerifierHash`; on `room:leave`, `signal:forward`, and `ice:get`, reject if the socket is not an active member of `roomId`. (Checking `authToken` before `ROOM_FULL` prevents unauthenticated room-occupancy enumeration.)
   5. **Room capacity or peer availability (`ROOM_FULL` / `PEER_UNAVAILABLE`)**: on `room:join`, reject when `room.peers.length >= 2`; on `signal:forward`, reject when `room.peers.length < 2`.
@@ -580,7 +580,7 @@ Validation precedence order:
 | Code | Applicable events | Triggering condition |
 | :--- | :--- | :--- |
 | `INVALID_PAYLOAD` | All client-to-server events | The payload is not a plain object, contains unsupported top-level fields, or has an invalid required field other than `roomId` (such as missing/malformed `authVerifier` on `room:create`, missing/empty/oversized `authToken` on `room:join` when `REQUIRE_ROOM_AUTH=true`, or missing/non-object `signalData` on `signal:forward`). |
-| `INVALID_ROOM_ID` | `room:join`, `room:leave`, `signal:forward`, `ice:get` | `roomId` is missing, is not a string, or does not match `^ship-[a-f0-9]{4}$`. |
+| `INVALID_ROOM_ID` | `room:join`, `room:leave`, `signal:forward`, `ice:get` | `roomId` is missing, is not a string, or does not match `^[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{5}$`. |
 | `RATE_LIMITED` | `room:create` | The resolved client IP exceeded `ROOM_CREATE_RATE_LIMIT_MAX` within `ROOM_CREATE_RATE_LIMIT_WINDOW_MS`. |
 | `ROOM_NOT_FOUND` | `room:join`, `room:leave`, `signal:forward`, `ice:get` (plus periodic expiry notice) | The validated `roomId` has no active in-memory room, or the room expired via `ROOM_IDLE_TTL_MS` or `ROOM_MAX_LIFETIME_MS`. |
 | `UNAUTHORIZED` | `room:create`, `room:join`, `room:leave`, `signal:forward`, `ice:get` | A socket that already belongs to a Shipri room tries to create or join another room, a `room:join` presents an invalid `authToken` against `room.authVerifierHash`, or a non-member socket tries to leave, relay a signal, or fetch ICE configuration. |
