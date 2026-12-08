@@ -1,4 +1,5 @@
-const ROOM_ID_PATTERN = /^ship-[a-f0-9]{4}$/;
+import { ROOM_ID_PATTERN } from '../crypto/room-id.js';
+
 const ALLOWED_ICE_ENTRY_KEYS = new Set(['urls', 'username', 'credential']);
 const STUN_SCHEMES = new Set(['stun', 'stuns']);
 const TURN_SCHEMES = new Set(['turn', 'turns']);

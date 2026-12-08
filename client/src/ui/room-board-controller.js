@@ -9,6 +9,11 @@ import {
 } from '../crypto/fragment-key.js';
 import { buildRoomShareUrl } from '../crypto/room-auth.js';
 import {
+  PATH_ROOM_PATTERN,
+  ROOM_ID_PATTERN,
+  normalizeRoomIdInput,
+} from '../crypto/room-id.js';
+import {
   PROTOCOL_MAX_FILE_SIZE_BYTES,
   evaluateFilePersistenceEligibility,
 } from '../persistence/capability-limits.js';
@@ -25,9 +30,6 @@ import {
   PRODUCTION_CONTROL_CHANNEL_LABEL,
 } from '../webrtc/peer-connection.js';
 import { buildQrSvgPath, encodeQrMatrix } from './qr-code.js';
-
-const CANONICAL_ROOM_ID_PATTERN = /^ship-[a-f0-9]{4}$/;
-const PATH_ROOM_PATTERN = /^\/room\/(ship-[a-f0-9]{4})\/?$/;
 
 const ERROR_COPY = Object.freeze({
   ROOM_NOT_FOUND: {
@@ -52,7 +54,7 @@ const ERROR_COPY = Object.freeze({
   },
   INVALID_ROOM_ID: {
     title: 'Invalid room identifier',
-    message: 'Enter a valid room ID (ship-xxxx) or paste the full invite URL.',
+    message: 'Enter a valid 5-character room ID (K7M9P) or paste the full invite URL.',
   },
   RATE_LIMITED: {
     title: 'Too many requests',
@@ -145,8 +147,8 @@ export function formatErrorCopy(errorObj) {
 }
 
 /**
- * Parses either a canonical room ID (ship-xxxx) or a full share link
- * containing /room/ship-xxxx#key=... without leaking key material to logs.
+ * Parses either a canonical 5-character room ID (K7M9P) or a full share link
+ * containing /room/K7M9P#key=... without leaking key material to logs.
  */
 export function parseRoomEntryInput(rawInput, locationObj) {
   const trimmed = typeof rawInput === 'string' ? rawInput.trim() : '';
@@ -158,8 +160,9 @@ export function parseRoomEntryInput(rawInput, locationObj) {
     };
   }
 
-  if (CANONICAL_ROOM_ID_PATTERN.test(trimmed)) {
-    return { ok: true, roomId: trimmed, masterKeyBase64Url: null };
+  const normalizedCode = normalizeRoomIdInput(trimmed);
+  if (ROOM_ID_PATTERN.test(normalizedCode)) {
+    return { ok: true, roomId: normalizedCode, masterKeyBase64Url: null };
   }
 
   try {
@@ -186,7 +189,7 @@ export function parseRoomEntryInput(rawInput, locationObj) {
 
     return {
       ok: true,
-      roomId: match[1],
+      roomId: match[1].toUpperCase(),
       masterKeyBase64Url,
     };
   } catch {
@@ -299,7 +302,7 @@ export function createRoomBoardController({
       return null;
     }
     const match = PATH_ROOM_PATTERN.exec(locationObj.pathname);
-    return match ? match[1] : null;
+    return match ? match[1].toUpperCase() : null;
   }
 
   function computeStatusAnnouncement(connState) {

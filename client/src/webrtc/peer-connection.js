@@ -1,3 +1,4 @@
+import { ROOM_ID_PATTERN } from '../crypto/room-id.js';
 import { sanitizeTextValue } from '../signaling/socket-client.js';
 import { validateProductionIceServers } from './ice-config.js';
 
@@ -5,7 +6,6 @@ export const PRODUCTION_CONTROL_CHANNEL_LABEL = 'shipri-control';
 export const PRODUCTION_BINARY_CHANNEL_LABEL = 'shipri-binary';
 export const DEFAULT_ICE_GATHERING_TIMEOUT_MS = 5000;
 
-const ROOM_ID_PATTERN = /^ship-[a-f0-9]{4}$/;
 const SAFE_PEER_ID_PATTERN = /^[A-Za-z0-9_-]{1,128}$/;
 
 function isPlainObject(value) {

@@ -1,8 +1,8 @@
 import { io } from 'socket.io-client';
+import { ROOM_ID_PATTERN } from '../crypto/room-id.js';
 
 export const DEFAULT_SIGNALING_URL = 'http://localhost:5001';
 
-const ROOM_ID_PATTERN = /^ship-[a-f0-9]{4}$/;
 const SAFE_PEER_ID_PATTERN = /^[A-Za-z0-9_-]{1,128}$/;
 const SAFE_SDP_TYPES = new Set(['offer', 'answer', 'pranswer', 'rollback']);
 const ALLOWED_ICE_SCHEMES = new Set(['stun', 'stuns', 'turn', 'turns']);

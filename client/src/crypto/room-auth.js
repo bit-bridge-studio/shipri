@@ -1,9 +1,9 @@
 import { decodeBase64Url, encodeBase64Url } from './base64url.js';
+import { isValidRoomId } from './room-id.js';
 
 export const ROOM_AUTH_HKDF_SALT = 'shipri-room-auth-salt-v1';
 export const ROOM_AUTH_HKDF_INFO = 'shipri-room-auth-v1';
 
-const CANONICAL_ROOM_ID_PATTERN = /^ship-[a-f0-9]{4}$/;
 const TERMINAL_AUTH_ERROR_CODES = new Set([
   'UNAUTHORIZED',
   'ROOM_NOT_FOUND',
@@ -95,8 +95,8 @@ export function buildRoomShareUrl({ origin, roomId, masterKeyBase64Url }) {
     throw new TypeError('Origin must be a canonical HTTP(S) origin only.');
   }
 
-  if (typeof roomId !== 'string' || !CANONICAL_ROOM_ID_PATTERN.test(roomId)) {
-    throw new TypeError('Expected a canonical roomId matching ship-[a-f0-9]{4}.');
+  if (!isValidRoomId(roomId)) {
+    throw new TypeError('Expected a canonical 5-character roomId.');
   }
 
   const decodedKey = decodeBase64Url(masterKeyBase64Url);
@@ -168,10 +168,7 @@ export function createRoomAuthorizationSession({
       if (disposed) {
         return;
       }
-      if (
-        typeof payload?.roomId === 'string' &&
-        CANONICAL_ROOM_ID_PATTERN.test(payload.roomId)
-      ) {
+      if (isValidRoomId(payload?.roomId)) {
         roomId = payload.roomId;
         status = 'authorized';
         lastError = null;
@@ -183,10 +180,7 @@ export function createRoomAuthorizationSession({
       if (disposed) {
         return;
       }
-      if (
-        typeof payload?.roomId === 'string' &&
-        CANONICAL_ROOM_ID_PATTERN.test(payload.roomId)
-      ) {
+      if (isValidRoomId(payload?.roomId)) {
         roomId = payload.roomId;
         status = 'authorized';
         lastError = null;
@@ -247,13 +241,8 @@ export function createRoomAuthorizationSession({
     if (disposed) {
       throw new Error('Room authorization session has been disposed.');
     }
-    if (
-      typeof targetRoomId !== 'string' ||
-      !CANONICAL_ROOM_ID_PATTERN.test(targetRoomId)
-    ) {
-      throw new TypeError(
-        'Expected a canonical roomId matching ship-[a-f0-9]{4}.',
-      );
+    if (!isValidRoomId(targetRoomId)) {
+      throw new TypeError('Expected a canonical 5-character roomId.');
     }
     const { authToken, authVerifier } =
       await deriveRoomAuthCredentials(masterSecretBytes);

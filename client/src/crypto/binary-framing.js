@@ -5,6 +5,7 @@ import {
   isValidTransferDirection,
   isValidTransferId,
 } from './control-codec.js';
+import { isValidRoomId } from './room-id.js';
 
 export const BINARY_FRAME_HEADER_BYTES = 52;
 export const BINARY_FRAME_MAGIC = 'SHP1';
@@ -16,15 +17,10 @@ export const DIRECTION_CODE_DESCENDING = 0x02;
 export const FILE_CHUNKS_HKDF_INFO_PREFIX = 'shipri-file-chunks-v1';
 export const MAX_PLAINTEXT_CHUNK_BYTES = FIXED_CHUNK_SIZE_BYTES;
 
-const CANONICAL_ROOM_ID_PATTERN = /^ship-[a-f0-9]{4}$/;
 const AES_GCM_IV_BYTES = 12;
 const AES_GCM_TAG_BYTES = 16;
 const MAX_UINT32 = 0xffffffff;
 const MAGIC_BYTES = [0x53, 0x48, 0x50, 0x31];
-
-function isValidRoomId(roomId) {
-  return typeof roomId === 'string' && CANONICAL_ROOM_ID_PATTERN.test(roomId);
-}
 
 function toUint8View(value) {
   if (value instanceof Uint8Array) {
@@ -87,7 +83,7 @@ export async function deriveTransferEpochKey({
     throw new TypeError('Expected a 32-byte Uint8Array master key.');
   }
   if (!isValidRoomId(roomId)) {
-    throw new TypeError('Expected a canonical roomId matching ship-[a-f0-9]{4}.');
+    throw new TypeError('Expected a canonical 5-character roomId.');
   }
   if (!isValidTransferId(transferId)) {
     throw new TypeError('Expected a valid 16-byte base64url transferId.');

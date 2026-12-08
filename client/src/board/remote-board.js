@@ -2,17 +2,12 @@ import {
   decryptFileAdvertisement,
   isValidFileId,
 } from '../crypto/board-metadata.js';
+import { isValidRoomId } from '../crypto/room-id.js';
 
 export const RECONNECT_BOARD_GRACE_MS = 60_000;
 
-const CANONICAL_ROOM_ID_PATTERN = /^ship-[a-f0-9]{4}$/;
-
 function isPlainObject(value) {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
-}
-
-function isValidRoomId(roomId) {
-  return typeof roomId === 'string' && CANONICAL_ROOM_ID_PATTERN.test(roomId);
 }
 
 function freezeEntry(fileId, metadata, availability) {
@@ -87,7 +82,7 @@ export function createRemoteFileBoard({
   onError,
 } = {}) {
   if (!isValidRoomId(roomId)) {
-    throw new TypeError('Expected a canonical roomId matching ship-[a-f0-9]{4}.');
+    throw new TypeError('Expected a canonical 5-character roomId.');
   }
   if (
     !(masterKeyBytes instanceof Uint8Array) ||

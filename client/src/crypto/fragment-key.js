@@ -1,20 +1,16 @@
 import { decodeBase64Url, encodeBase64Url } from './base64url.js';
+import { isValidRoomId } from './room-id.js';
 
 export const ROOM_KEY_BYTES = 32;
 export const MEMBER_ID_BYTES = 16;
 export const SESSION_STORAGE_PREFIX = 'shipri:room-session:';
 
-const CANONICAL_ROOM_ID_PATTERN = /^ship-[a-f0-9]{4}$/;
 const TERMINAL_ROOM_ERROR_CODES = new Set([
   'ROOM_NOT_FOUND',
   'UNAUTHORIZED',
   'ROOM_FULL',
   'INVALID_ROOM_ID',
 ]);
-
-function isValidRoomId(value) {
-  return typeof value === 'string' && CANONICAL_ROOM_ID_PATTERN.test(value);
-}
 
 function getStorageKey(roomId) {
   return `${SESSION_STORAGE_PREFIX}${roomId}`;
