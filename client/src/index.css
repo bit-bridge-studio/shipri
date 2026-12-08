@@ -925,6 +925,7 @@ body {
 }
 
 .relay-pill,
+.lan-pill,
 .direct-pill,
 .board-peer-pill {
   display: inline-flex;
@@ -939,6 +940,12 @@ body {
   background: rgba(255, 196, 0, 0.14);
   border: 1px solid rgba(255, 196, 0, 0.45);
   color: #ffd966;
+}
+
+.lan-pill {
+  background: rgba(16, 185, 129, 0.16);
+  border: 1px solid rgba(16, 185, 129, 0.5);
+  color: #6ee7b7;
 }
 
 .direct-pill {
