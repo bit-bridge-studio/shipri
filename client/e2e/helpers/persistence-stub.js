@@ -82,7 +82,11 @@ export async function installPersistenceStub(context, initialOptions = {}) {
       }
     }
 
-    if (config.unsupportedMode === 'missing-picker') {
+    if (
+      config.unsupportedMode === 'missing-picker' ||
+      config.unsupportedMode === 'no-persistence' ||
+      config.unsupportedMode === 'blob-only'
+    ) {
       try {
         delete window.showSaveFilePicker;
       } catch {
@@ -91,6 +95,37 @@ export async function installPersistenceStub(context, initialOptions = {}) {
           configurable: true,
           value: undefined,
         });
+      }
+      if (config.unsupportedMode === 'no-persistence' && window.URL) {
+        try {
+          Object.defineProperty(window.URL, 'createObjectURL', {
+            configurable: true,
+            value: undefined,
+          });
+        } catch {
+          window.URL.createObjectURL = undefined;
+        }
+      }
+      if (
+        (config.unsupportedMode === 'blob-only' ||
+          config.unsupportedMode === 'no-persistence') &&
+        navigator.storage
+      ) {
+        try {
+          Object.defineProperty(navigator.storage, 'getDirectory', {
+            configurable: true,
+            value: undefined,
+          });
+        } catch {
+          // Fallback to removing from StorageManager prototype if needed
+        }
+        if (typeof StorageManager !== 'undefined' && StorageManager.prototype) {
+          try {
+            delete StorageManager.prototype.getDirectory;
+          } catch {
+            // Ignore non-configurable prototype property
+          }
+        }
       }
       return;
     }

@@ -1,10 +1,79 @@
-import { detectBrowserPersistenceProfile } from './capability-limits.js';
+import {
+  BLOB_FALLBACK_MAX_FILE_SIZE_BYTES,
+  detectBrowserPersistenceProfile,
+} from './capability-limits.js';
 
 function sanitizeSuggestedFileName(fileName) {
-  if (typeof fileName !== 'string' || fileName.trim() === '') {
+  if (typeof fileName !== 'string') {
     return 'download';
   }
-  return fileName;
+  const cleaned = fileName.replace(/[\u0000-\u001f\u007f/\\]/g, '_').trim();
+  return cleaned === '' ? 'download' : cleaned;
+}
+
+function toCopiedUint8Array(chunk) {
+  if (chunk instanceof Uint8Array) {
+    return new Uint8Array(chunk);
+  }
+  if (chunk instanceof ArrayBuffer) {
+    return new Uint8Array(chunk.slice(0));
+  }
+  if (ArrayBuffer.isView(chunk)) {
+    return new Uint8Array(
+      chunk.buffer.slice(chunk.byteOffset, chunk.byteOffset + chunk.byteLength),
+    );
+  }
+  throw new TypeError('Unsupported chunk type passed to persistence writer.');
+}
+
+function createQuotaExceededError(message) {
+  const err = new Error(message);
+  err.name = 'QuotaExceededError';
+  return err;
+}
+
+function generateOpaqueTempName() {
+  const randomBytes = new Uint8Array(8);
+  if (typeof globalThis.crypto?.getRandomValues === 'function') {
+    globalThis.crypto.getRandomValues(randomBytes);
+  } else {
+    for (let i = 0; i < randomBytes.length; i += 1) {
+      randomBytes[i] = Math.floor(Math.random() * 256);
+    }
+  }
+  const hex = Array.from(randomBytes, (b) =>
+    b.toString(16).padStart(2, '0'),
+  ).join('');
+  return `shipri-dl-${Date.now()}-${hex}`;
+}
+
+function triggerBrowserDownload({ downloadUrl, fileName, windowObj }) {
+  try {
+    const doc = windowObj?.document;
+    if (!downloadUrl || !doc || typeof doc.createElement !== 'function') {
+      return false;
+    }
+    const anchor = doc.createElement('a');
+    anchor.href = downloadUrl;
+    anchor.download = sanitizeSuggestedFileName(fileName);
+    anchor.rel = 'noopener';
+    if (anchor.style) {
+      anchor.style.display = 'none';
+    }
+    const body = doc.body;
+    if (body && typeof body.appendChild === 'function') {
+      body.appendChild(anchor);
+    }
+    if (typeof anchor.click === 'function') {
+      anchor.click();
+    }
+    if (body && typeof body.removeChild === 'function') {
+      body.removeChild(anchor);
+    }
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 /**
@@ -68,9 +137,11 @@ function wrapWritableTarget(fileHandle, writable) {
   let aborted = false;
 
   return Object.freeze({
+    mode: 'file-system-access',
     fileHandle,
     writable,
     isFinished: () => closed || aborted,
+    getDownloadUrl: () => null,
     async write(chunk) {
       if (closed || aborted) {
         throw new Error('Persistence target is no longer writable.');
@@ -79,12 +150,13 @@ function wrapWritableTarget(fileHandle, writable) {
     },
     async close() {
       if (closed || aborted) {
-        return;
+        return { downloadUrl: null, autoTriggered: false };
       }
       closed = true;
       if (typeof writable.close === 'function') {
         await writable.close();
       }
+      return { downloadUrl: null, autoTriggered: false };
     },
     async abort(reason) {
       if (closed || aborted) {
@@ -97,24 +169,273 @@ function wrapWritableTarget(fileHandle, writable) {
         await writable.close().catch(() => {});
       }
     },
+    async cleanup() {},
   });
 }
 
+export function createBlobDownloadTarget({
+  fileName,
+  fileType = '',
+  maxBytes = BLOB_FALLBACK_MAX_FILE_SIZE_BYTES,
+  windowObj = globalThis.window,
+} = {}) {
+  let chunks = [];
+  let writtenBytes = 0;
+  let closed = false;
+  let aborted = false;
+  let downloadUrl = null;
+
+  function revokeUrl() {
+    if (downloadUrl && typeof windowObj?.URL?.revokeObjectURL === 'function') {
+      try {
+        windowObj.URL.revokeObjectURL(downloadUrl);
+      } catch {
+        // Ignore URL revocation errors during cleanup
+      }
+      downloadUrl = null;
+    }
+  }
+
+  return Object.freeze({
+    mode: 'blob-download',
+    isFinished: () => closed || aborted,
+    getDownloadUrl: () => downloadUrl,
+    async write(chunk) {
+      if (closed || aborted) {
+        throw new Error('Persistence target is no longer writable.');
+      }
+      const copy = toCopiedUint8Array(chunk);
+      if (writtenBytes + copy.byteLength > maxBytes) {
+        chunks = [];
+        throw createQuotaExceededError(
+          'Browser memory fallback file size limit exceeded.',
+        );
+      }
+      chunks.push(copy);
+      writtenBytes += copy.byteLength;
+    },
+    async close() {
+      if (aborted) {
+        return { downloadUrl: null, autoTriggered: false };
+      }
+      if (closed) {
+        return { downloadUrl, autoTriggered: false };
+      }
+      closed = true;
+      const mimeType =
+        typeof fileType === 'string' && fileType.trim() !== ''
+          ? fileType
+          : 'application/octet-stream';
+      const blob = new windowObj.Blob(chunks, { type: mimeType });
+      chunks = [];
+      downloadUrl = windowObj.URL.createObjectURL(blob);
+      const autoTriggered = triggerBrowserDownload({
+        downloadUrl,
+        fileName,
+        windowObj,
+      });
+      return { downloadUrl, autoTriggered };
+    },
+    async abort() {
+      if (aborted) {
+        return;
+      }
+      aborted = true;
+      chunks = [];
+      revokeUrl();
+    },
+    async cleanup() {
+      chunks = [];
+      revokeUrl();
+    },
+  });
+}
+
+async function openOpfsDownloadTarget({
+  fileName,
+  fileType = '',
+  fileSize = null,
+  windowObj,
+  navigatorObj,
+}) {
+  let rootDir = null;
+  let fileHandle = null;
+  let writable = null;
+  const tempName = generateOpaqueTempName();
+
+  try {
+    rootDir = await navigatorObj.storage.getDirectory();
+    fileHandle = await rootDir.getFileHandle(tempName, { create: true });
+    writable = await fileHandle.createWritable();
+    if (!writable || typeof writable.write !== 'function') {
+      throw new Error('OPFS writable stream is unavailable.');
+    }
+  } catch {
+    if (writable && typeof writable.abort === 'function') {
+      await writable.abort().catch(() => {});
+    }
+    if (rootDir && typeof rootDir.removeEntry === 'function') {
+      await rootDir.removeEntry(tempName).catch(() => {});
+    }
+    if (
+      fileSize === null ||
+      (typeof fileSize === 'number' &&
+        Number.isFinite(fileSize) &&
+        fileSize >= 0 &&
+        fileSize <= BLOB_FALLBACK_MAX_FILE_SIZE_BYTES)
+    ) {
+      return {
+        ok: true,
+        mode: 'blob-download',
+        target: createBlobDownloadTarget({
+          fileName,
+          fileType,
+          maxBytes: BLOB_FALLBACK_MAX_FILE_SIZE_BYTES,
+          windowObj,
+        }),
+      };
+    }
+    return {
+      ok: false,
+      cancelled: false,
+      code: 'PERSISTENCE_OPEN_FAILED',
+      guidance:
+        'Temporary browser storage is unavailable (for example in Private Browsing). Use a normal tab or choose a file under 256 MiB.',
+    };
+  }
+
+  let closed = false;
+  let aborted = false;
+  let cleaned = false;
+  let downloadUrl = null;
+
+  function revokeUrl() {
+    if (downloadUrl && typeof windowObj?.URL?.revokeObjectURL === 'function') {
+      try {
+        windowObj.URL.revokeObjectURL(downloadUrl);
+      } catch {
+        // Ignore URL revocation errors
+      }
+      downloadUrl = null;
+    }
+  }
+
+  async function removeTempEntry() {
+    if (cleaned) {
+      return;
+    }
+    cleaned = true;
+    if (rootDir && typeof rootDir.removeEntry === 'function') {
+      await rootDir.removeEntry(tempName).catch(() => {});
+    }
+  }
+
+  return {
+    ok: true,
+    mode: 'opfs-download',
+    target: Object.freeze({
+      mode: 'opfs-download',
+      fileHandle,
+      writable,
+      isFinished: () => closed || aborted,
+      getDownloadUrl: () => downloadUrl,
+      async write(chunk) {
+        if (closed || aborted) {
+          throw new Error('Persistence target is no longer writable.');
+        }
+        await writable.write(chunk);
+      },
+      async close() {
+        if (aborted) {
+          return { downloadUrl: null, autoTriggered: false };
+        }
+        if (closed) {
+          return { downloadUrl, autoTriggered: false };
+        }
+        closed = true;
+        if (typeof writable.close === 'function') {
+          await writable.close();
+        }
+        const opfsFile = await fileHandle.getFile();
+        const mimeType =
+          typeof fileType === 'string' && fileType.trim() !== '' ? fileType : '';
+        const downloadBlob =
+          mimeType &&
+          opfsFile.type !== mimeType &&
+          typeof opfsFile.slice === 'function'
+            ? opfsFile.slice(0, opfsFile.size, mimeType)
+            : opfsFile;
+        downloadUrl = windowObj.URL.createObjectURL(downloadBlob);
+        const autoTriggered = triggerBrowserDownload({
+          downloadUrl,
+          fileName,
+          windowObj,
+        });
+        return { downloadUrl, autoTriggered };
+      },
+      async abort(reason) {
+        if (closed || aborted) {
+          return;
+        }
+        aborted = true;
+        if (typeof writable.abort === 'function') {
+          await writable.abort(reason).catch(() => {});
+        } else if (typeof writable.close === 'function') {
+          await writable.close().catch(() => {});
+        }
+        revokeUrl();
+        await removeTempEntry();
+      },
+      async cleanup() {
+        revokeUrl();
+        await removeTempEntry();
+      },
+    }),
+  };
+}
+
 /**
- * Invokes window.showSaveFilePicker() synchronously inside the caller's stack frame
- * before awaiting any asynchronous operations, preserving transient user activation.
+ * Opens the persistence target for the active browser mode. For File System Access API
+ * browsers, invokes window.showSaveFilePicker() synchronously inside the caller's stack
+ * frame before awaiting any promises to preserve transient user activation.
  */
 export function openSaveTargetSynchronously({
   fileName,
+  fileType = '',
+  fileSize = null,
   windowObj = globalThis.window,
+  navigatorObj = globalThis.navigator,
 } = {}) {
-  const capability = evaluatePersistenceCapability({ windowObj });
+  const capability = evaluatePersistenceCapability({ windowObj, navigatorObj });
   if (!capability.supported) {
     return Promise.resolve({
       ok: false,
       cancelled: false,
       code: capability.reason,
       guidance: capability.guidance,
+    });
+  }
+
+  if (capability.mode === 'opfs-download') {
+    return openOpfsDownloadTarget({
+      fileName,
+      fileType,
+      fileSize,
+      windowObj,
+      navigatorObj,
+    });
+  }
+
+  if (capability.mode === 'blob-download') {
+    return Promise.resolve({
+      ok: true,
+      mode: 'blob-download',
+      target: createBlobDownloadTarget({
+        fileName,
+        fileType,
+        maxBytes: capability.maxModeFileSizeBytes,
+        windowObj,
+      }),
     });
   }
 
@@ -159,6 +480,7 @@ export function openSaveTargetSynchronously({
         }
         return {
           ok: true,
+          mode: 'file-system-access',
           target: wrapWritableTarget(fileHandle, writable),
         };
       } catch (err) {

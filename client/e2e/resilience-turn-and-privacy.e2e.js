@@ -59,9 +59,9 @@ test.describe('Resilience, forced TURN, errors, and backend privacy E2E (ticket 
       await peerB.page.goto(`${clientUrl}/room/${realRoomId}#key=${wrongKey}`);
       await expect(peerB.page.getByRole('alert')).toContainText('Invalid room key');
 
-      // 4. Unsupported browser context (no window.showSaveFilePicker) sees guidance & blocks downloads
+      // 4. Truly unsupported browser context (no showSaveFilePicker and no URL.createObjectURL) sees guidance & blocks downloads
       const unsupportedPeer = await harness.createPeerContext(browser, {
-        unsupportedMode: 'missing-picker',
+        unsupportedMode: 'no-persistence',
       });
       await unsupportedPeer.page.goto(validShareUrl);
       await expect(peerA.page.getByText('Encrypted peer session ready')).toBeVisible();
@@ -72,7 +72,7 @@ test.describe('Resilience, forced TURN, errors, and backend privacy E2E (ticket 
         unsupportedPeer.page.getByText('window.showSaveFilePicker()'),
       ).toBeVisible();
 
-      await dropVirtualFile(peerA.page, {
+      const sharedFile = await dropVirtualFile(peerA.page, {
         name: 'unsupported-check.txt',
         sizeBytes: 128,
         seed: 77,
@@ -91,9 +91,44 @@ test.describe('Resilience, forced TURN, errors, and backend privacy E2E (ticket 
       await expect(peerC.page.getByRole('alert')).toContainText('Room is already full');
       await expect(peerA.page.getByText('Encrypted peer session ready')).toBeVisible();
 
+      // 6. Browser without showSaveFilePicker or OPFS (blob-only compatibility mode, e.g. iPadOS Safari)
+      // completes download and exposes a valid Save File blob: link with exact bytes
+      await peerC.context.close();
+      await unsupportedPeer.context.close();
+
+      const blobOnlyPeer = await harness.createPeerContext(browser, {
+        unsupportedMode: 'blob-only',
+      });
+      await blobOnlyPeer.page.goto(validShareUrl);
+      await expect(blobOnlyPeer.page.getByText('Encrypted peer session ready')).toBeVisible();
+      await expect(
+        blobOnlyPeer.page.getByText('Browser compatibility download active'),
+      ).toBeVisible();
+
+      const blobDownloadBtn = blobOnlyPeer.page.getByRole('button', {
+        name: 'Download unsupported-check.txt',
+      });
+      await expect(blobDownloadBtn).toBeEnabled();
+      await blobDownloadBtn.click();
+
+      const saveLink = blobOnlyPeer.page.getByRole('link', {
+        name: 'Save unsupported-check.txt',
+      });
+      await expect(saveLink).toBeVisible();
+      await expect(saveLink).toHaveAttribute('download', 'unsupported-check.txt');
+      const href = await saveLink.getAttribute('href');
+      expect(href).toMatch(/^blob:/);
+
+      const downloadedBytes = await blobOnlyPeer.page.evaluate(async (blobUrl) => {
+        const res = await fetch(blobUrl);
+        return Array.from(new Uint8Array(await res.arrayBuffer()));
+      }, href);
+      expect(Buffer.from(downloadedBytes)).toEqual(Buffer.from(sharedFile.bytes));
+
       expect(peerA.pageErrors).toEqual([]);
       expect(unsupportedPeer.pageErrors).toEqual([]);
       expect(peerC.pageErrors).toEqual([]);
+      expect(blobOnlyPeer.pageErrors).toEqual([]);
     } finally {
       await harness.close();
     }
