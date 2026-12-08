@@ -5,6 +5,10 @@ import { Server } from 'socket.io';
 import { getTurnSharedSecret, resolveServerConfig } from './config.js';
 import { resolveIceServers } from './ice-service.js';
 import { createSafeLogger } from './logger.js';
+import {
+  createNetworkGroupResolver,
+  getNearbyChannelName,
+} from './nearby.js';
 import { createRoomCreateRateLimiter, resolveClientIp } from './rate-limit.js';
 import { verifyAuthToken } from './room-auth.js';
 import {
@@ -13,6 +17,9 @@ import {
   createRoomError,
   generatePeerId,
   validateIceGetPayload,
+  validateNearbyJoinPayload,
+  validateNearbyListPayload,
+  validateNearbyVisibilityPayload,
   validateRoomCreatePayload,
   validateRoomJoinPayload,
   validateRoomLeavePayload,
@@ -24,11 +31,13 @@ function removePeerFromRoom(
   io,
   roomStore,
   logger,
+  broadcastNearbyList,
   room,
   peerIndex,
   socket,
   reason,
 ) {
+  const previousNearbyGroupId = room.discoverable ? room.nearbyGroupId : null;
   const { removedPeer, remainingPeer, roomDeleted } = roomStore.removePeer(
     room,
     peerIndex,
@@ -36,6 +45,9 @@ function removePeerFromRoom(
   socket.leave(room.roomId);
 
   if (roomDeleted) {
+    if (previousNearbyGroupId) {
+      broadcastNearbyList(previousNearbyGroupId);
+    }
     logger.roomClosed(room.roomId, reason);
     return;
   }
@@ -82,6 +94,14 @@ export function createSignalingServer(options = {}) {
     windowMs: config.roomCreateRateLimitWindowMs,
     now,
   });
+  const nearbyJoinRateLimiter = createRoomCreateRateLimiter({
+    maxAttempts: config.nearbyJoinRateLimitMax,
+    windowMs: config.nearbyJoinRateLimitWindowMs,
+    now,
+  });
+  const networkGroupResolver = createNetworkGroupResolver({
+    salt: options?.nearbySalt,
+  });
   const { activeRooms, socketRooms } = roomStore;
   const startedAt = now();
   let isShuttingDown = false;
@@ -102,6 +122,16 @@ export function createSignalingServer(options = {}) {
     recordErrorMetric(error.code);
     logger.roomError(error.code, error.roomId);
     socket.emit('room:error', error);
+  }
+
+  function broadcastNearbyList(groupId) {
+    if (!groupId) {
+      return;
+    }
+
+    io.to(getNearbyChannelName(groupId)).emit('nearby:list', {
+      rooms: roomStore.listDiscoverableRoomsByGroup(groupId),
+    });
   }
 
   function notifyExpiredRoom(expiredRoom) {
@@ -126,6 +156,10 @@ export function createSignalingServer(options = {}) {
       }
     }
 
+    if (expiredRoom.discoverable && expiredRoom.nearbyGroupId) {
+      broadcastNearbyList(expiredRoom.nearbyGroupId);
+    }
+
     logger.roomExpired(expiredRoom.roomId);
   }
 
@@ -135,6 +169,7 @@ export function createSignalingServer(options = {}) {
       notifyExpiredRoom(expiredRoom);
     }
     rateLimiter.purgeExpired();
+    nearbyJoinRateLimiter.purgeExpired();
     return expiredRooms.length;
   }
 
@@ -244,6 +279,13 @@ export function createSignalingServer(options = {}) {
   });
 
   io.on('connection', (socket) => {
+    const socketClientIp = resolveClientIp(socket, config.trustProxy);
+    const socketNearbyGroupId =
+      networkGroupResolver.resolveGroupId(socketClientIp);
+    if (socketNearbyGroupId) {
+      socket.join(getNearbyChannelName(socketNearbyGroupId));
+    }
+
     // 1. First peer creates room
     socket.on('room:create', (payload) => {
       const clientIp = resolveClientIp(socket, config.trustProxy);
@@ -389,6 +431,9 @@ export function createSignalingServer(options = {}) {
 
       const existingPeer = room.peers[0];
       const peerId = generatePeerId();
+      const previousNearbyGroupId = room.discoverable
+        ? roomStore.clearRoomDiscoverable(room, { preserveLastGroup: true })
+        : null;
 
       roomStore.addPeer(room, {
         peerId,
@@ -407,6 +452,261 @@ export function createSignalingServer(options = {}) {
         roomId,
         peerId,
       });
+
+      if (previousNearbyGroupId) {
+        io.to(existingPeer.socketId).emit('nearby:visibility', {
+          roomId,
+          discoverable: false,
+        });
+        broadcastNearbyList(previousNearbyGroupId);
+      }
+    });
+
+    // 2b. Nearby discovery list for the caller's ephemeral network group
+    socket.on('nearby:list', (payload) => {
+      const validation = validateNearbyListPayload(payload);
+      if (!validation.ok) {
+        emitRoomError(socket, validation.error);
+        return;
+      }
+
+      sweepExpiredRooms();
+      socket.emit('nearby:list', {
+        rooms: socketNearbyGroupId
+          ? roomStore.listDiscoverableRoomsByGroup(socketNearbyGroupId)
+          : [],
+      });
+    });
+
+    // 2c. Opt-in toggle for Nearby local-network room visibility
+    socket.on('nearby:visibility', (payload) => {
+      const validation = validateNearbyVisibilityPayload(payload);
+      if (!validation.ok) {
+        emitRoomError(socket, validation.error);
+        return;
+      }
+
+      const { roomId, discoverable, creatorPublicKeyJwk } = validation;
+      const room = resolveActiveRoom(roomId);
+      if (!room) {
+        emitRoomError(
+          socket,
+          createRoomError(
+            'ROOM_NOT_FOUND',
+            'Room does not exist or has expired.',
+            roomId,
+          ),
+        );
+        return;
+      }
+
+      const isCreatorMember =
+        socketRooms.get(socket.id) === roomId &&
+        room.peers[0]?.socketId === socket.id;
+      if (!isCreatorMember) {
+        emitRoomError(
+          socket,
+          createRoomError(
+            'UNAUTHORIZED',
+            'Only the room creator can change Nearby visibility.',
+            roomId,
+          ),
+        );
+        return;
+      }
+
+      if (discoverable) {
+        if (room.peers.length >= 2) {
+          emitRoomError(
+            socket,
+            createRoomError(
+              'ROOM_FULL',
+              'This room is already occupied.',
+              roomId,
+            ),
+          );
+          return;
+        }
+
+        if (!socketNearbyGroupId) {
+          emitRoomError(
+            socket,
+            createRoomError(
+              'UNAUTHORIZED',
+              'Client network group cannot be resolved for Nearby discovery.',
+              roomId,
+            ),
+          );
+          return;
+        }
+
+        sweepExpiredRooms();
+        if (
+          !room.discoverable &&
+          roomStore.countDiscoverableRoomsByGroup(socketNearbyGroupId) >=
+            config.nearbyMaxRoomsPerGroup
+        ) {
+          emitRoomError(
+            socket,
+            createRoomError(
+              'SERVER_BUSY',
+              'Maximum discoverable rooms reached for this network group.',
+              roomId,
+            ),
+          );
+          return;
+        }
+
+        roomStore.setRoomDiscoverable(room, {
+          discoverable: true,
+          groupId: socketNearbyGroupId,
+          creatorPublicKeyJwk,
+        });
+        roomStore.touchRoom(room);
+        socket.emit('nearby:visibility', {
+          roomId,
+          discoverable: true,
+        });
+        broadcastNearbyList(socketNearbyGroupId);
+        return;
+      }
+
+      const previousNearbyGroupId = roomStore.clearRoomDiscoverable(room);
+      roomStore.touchRoom(room);
+      socket.emit('nearby:visibility', {
+        roomId,
+        discoverable: false,
+      });
+      if (previousNearbyGroupId) {
+        broadcastNearbyList(previousNearbyGroupId);
+      }
+    });
+
+    // 2d. One-click Nearby join within the same ephemeral network group
+    socket.on('nearby:join', (payload) => {
+      const rateLimit = nearbyJoinRateLimiter.consume(socketClientIp);
+      if (!rateLimit.allowed) {
+        emitRoomError(
+          socket,
+          createRoomError(
+            'RATE_LIMITED',
+            'Too many Nearby join attempts. Try again later.',
+          ),
+        );
+        return;
+      }
+
+      const validation = validateNearbyJoinPayload(payload);
+      if (!validation.ok) {
+        emitRoomError(socket, validation.error);
+        return;
+      }
+
+      const { roomId, joinerPublicKeyJwk } = validation;
+      const room = resolveActiveRoom(roomId);
+      if (!room) {
+        emitRoomError(
+          socket,
+          createRoomError(
+            'ROOM_NOT_FOUND',
+            'Room does not exist or has expired.',
+            roomId,
+          ),
+        );
+        return;
+      }
+
+      if (hasLiveSocketMembership(socket.id)) {
+        emitRoomError(
+          socket,
+          createRoomError(
+            'UNAUTHORIZED',
+            'Socket already belongs to an active room.',
+            roomId,
+          ),
+        );
+        return;
+      }
+
+      const matchesActiveGroup =
+        room.discoverable &&
+        Boolean(socketNearbyGroupId) &&
+        room.nearbyGroupId === socketNearbyGroupId;
+
+      if (matchesActiveGroup) {
+        if (room.peers.length >= 2) {
+          emitRoomError(
+            socket,
+            createRoomError(
+              'ROOM_FULL',
+              'This room is already occupied.',
+              roomId,
+            ),
+          );
+          return;
+        }
+      } else if (
+        room.peers.length >= 2 &&
+        Boolean(socketNearbyGroupId) &&
+        room.lastNearbyGroupId === socketNearbyGroupId
+      ) {
+        emitRoomError(
+          socket,
+          createRoomError(
+            'ROOM_FULL',
+            'This room is already occupied.',
+            roomId,
+          ),
+        );
+        return;
+      } else {
+        emitRoomError(
+          socket,
+          createRoomError(
+            'UNAUTHORIZED',
+            'Room is not available for Nearby joining from this network.',
+            roomId,
+          ),
+        );
+        return;
+      }
+
+      const existingPeer = room.peers[0];
+      const creatorPublicKeyJwk = room.creatorPublicKeyJwk
+        ? { ...room.creatorPublicKeyJwk }
+        : null;
+      const previousNearbyGroupId = roomStore.clearRoomDiscoverable(room, {
+        preserveLastGroup: true,
+      });
+      const peerId = generatePeerId();
+
+      roomStore.addPeer(room, {
+        peerId,
+        socketId: socket.id,
+      });
+      socket.join(roomId);
+
+      logger.peerJoined(roomId);
+      socket.emit('room:joined', {
+        roomId,
+        peerId,
+        negotiationDuty: 'answerer',
+        creatorPublicKeyJwk,
+      });
+
+      io.to(existingPeer.socketId).emit('peer:joined', {
+        roomId,
+        peerId,
+        joinerPublicKeyJwk,
+      });
+      io.to(existingPeer.socketId).emit('nearby:visibility', {
+        roomId,
+        discoverable: false,
+      });
+
+      if (previousNearbyGroupId) {
+        broadcastNearbyList(previousNearbyGroupId);
+      }
     });
 
     // 3. Either peer explicitly leaves room
@@ -452,6 +752,7 @@ export function createSignalingServer(options = {}) {
         io,
         roomStore,
         logger,
+        broadcastNearbyList,
         room,
         peerIndex,
         socket,
@@ -599,6 +900,7 @@ export function createSignalingServer(options = {}) {
         io,
         roomStore,
         logger,
+        broadcastNearbyList,
         membership.room,
         membership.peerIndex,
         socket,
@@ -620,6 +922,7 @@ export function createSignalingServer(options = {}) {
         io.disconnectSockets(true);
         roomStore.clear();
         rateLimiter.clear();
+        nearbyJoinRateLimiter.clear();
         resolve();
         return;
       }
@@ -628,6 +931,7 @@ export function createSignalingServer(options = {}) {
       io.close((error) => {
         roomStore.clear();
         rateLimiter.clear();
+        nearbyJoinRateLimiter.clear();
         if (error) {
           reject(error);
           return;
