@@ -159,13 +159,13 @@ describe('event sanitization and normalization', () => {
     expect(sanitizedTurn).not.toContain('u1:p1@');
 
     const sanitizedUrl = sanitizeTextValue(
-      'Failed opening https://shipri.app/room/ship-83a1#key=secretMasterKey123?token=authTok999',
+      'Failed opening https://shipri.app/room/K32X3#key=secretMasterKey123?token=authTok999',
     );
     expect(sanitizedUrl).not.toContain('secretMasterKey123');
     expect(sanitizedUrl).not.toContain('authTok999');
 
     const sanitizedMultiFragment = sanitizeTextValue(
-      '/room/ship-83a1#foo=bar&key=secretFrag2',
+      '/room/K32X3#foo=bar&key=secretFrag2',
     );
     expect(sanitizedMultiFragment).not.toContain('secretFrag2');
 
@@ -196,7 +196,7 @@ describe('event sanitization and normalization', () => {
       event: 'signal:forward',
       timestamp: '2026-11-18T15:00:00.000Z',
       payload: {
-        roomId: 'ship-83a1',
+        roomId: 'K32X3',
         signalData: {
           type: 'offer',
           sdp: 'v=0\r\no=- 1 2 IN IP4 10.0.0.5\r\na=ice-pwd:secretIcePwd\r\n',
@@ -210,7 +210,7 @@ describe('event sanitization and normalization', () => {
       timestamp: '2026-11-18T15:00:00.000Z',
       direction: 'outbound',
       event: 'signal:forward',
-      roomId: 'ship-83a1',
+      roomId: 'K32X3',
       summary: expect.stringMatching(/sdp.*offer/i),
       meta: {
         signalKind: 'sdp',
@@ -228,7 +228,7 @@ describe('event sanitization and normalization', () => {
       event: 'signal:receive',
       timestamp: '2026-11-18T15:00:01.000Z',
       payload: {
-        roomId: 'ship-83a1',
+        roomId: 'K32X3',
         peerId: 'peer-2',
         signalData: {
           candidate: {
@@ -244,7 +244,7 @@ describe('event sanitization and normalization', () => {
       timestamp: '2026-11-18T15:00:01.000Z',
       direction: 'inbound',
       event: 'signal:receive',
-      roomId: 'ship-83a1',
+      roomId: 'K32X3',
       peerId: 'peer-2',
       summary: expect.stringMatching(/ice/i),
       meta: {
@@ -259,7 +259,7 @@ describe('event sanitization and normalization', () => {
       event: 'ice:credentials',
       timestamp: '2026-11-18T15:00:02.000Z',
       payload: {
-        roomId: 'ship-83a1',
+        roomId: 'K32X3',
         iceServers: [
           { urls: 'stun:stun.l.google.com:19302' },
           {
@@ -273,7 +273,7 @@ describe('event sanitization and normalization', () => {
       },
     });
 
-    expect(iceConfigNormalized.roomId).toBe('ship-83a1');
+    expect(iceConfigNormalized.roomId).toBe('K32X3');
     expect(iceConfigNormalized.meta).toEqual({
       serverCount: 2,
       schemes: ['stun', 'turn', 'turns'],
@@ -286,14 +286,14 @@ describe('event sanitization and normalization', () => {
     expect(iceConfigSerialized).not.toContain('stun.l.google.com');
 
     const privatePayloadSummary = sanitizeEventPayloadSummary('board:sync', {
-      roomId: 'ship-83a1',
+      roomId: 'K32X3',
       fileName: 'secret-contract.pdf',
       fileSize: 4096,
       fileType: 'application/pdf',
       fileBoard: [{ name: 'hidden.txt' }],
       ciphertext: 'encrypted-blob-secret',
       chunkData: new Uint8Array([1, 2, 3, 4]),
-      shareUrl: 'https://shipri.app/room/ship-83a1#key=masterFragmentKey',
+      shareUrl: 'https://shipri.app/room/K32X3#key=masterFragmentKey',
       roomToken: 'room-auth-token-secret',
     });
 
@@ -308,7 +308,7 @@ describe('event sanitization and normalization', () => {
       event: 'room:join',
       timestamp: '2026-11-18T15:00:03.000Z',
       payload: {
-        roomId: 'https://shipri.app/room/ship-83a1#key=leakAttempt',
+        roomId: 'https://shipri.app/room/K32X3#key=leakAttempt',
       },
     });
     expect(malformedJoin.roomId).toBeUndefined();
@@ -319,7 +319,7 @@ describe('event sanitization and normalization', () => {
       event: 'signal:forward',
       timestamp: '2026-11-18T15:00:04.000Z',
       payload: {
-        roomId: 'ship-83a1',
+        roomId: 'K32X3',
         signalData: { candidate: null },
       },
     });
@@ -333,7 +333,7 @@ describe('event sanitization and normalization', () => {
       event: 'signal:receive',
       timestamp: '2026-11-18T15:00:05.000Z',
       payload: {
-        roomId: 'ship-83a1',
+        roomId: 'K32X3',
         peerId: 'peer-2',
         signalData: { unexpectedSecret: 'do-not-expose' },
       },
@@ -466,34 +466,34 @@ describe('createSignalingClient', () => {
 
     client.createRoom();
     socket.simulateServerEvent('room:created', {
-      roomId: 'ship-83a1',
+      roomId: 'K32X3',
       peerId: 'peer-a',
       negotiationDuty: 'offerer',
     });
 
-    client.joinRoom('ship-83a1');
+    client.joinRoom('K32X3');
     socket.simulateServerEvent('room:joined', {
-      roomId: 'ship-83a1',
+      roomId: 'K32X3',
       peerId: 'peer-b',
       negotiationDuty: 'answerer',
     });
     socket.simulateServerEvent('peer:joined', {
-      roomId: 'ship-83a1',
+      roomId: 'K32X3',
       peerId: 'peer-b',
     });
 
-    client.requestIce('ship-83a1');
+    client.requestIce('K32X3');
     socket.simulateServerEvent('ice:credentials', {
-      roomId: 'ship-83a1',
+      roomId: 'K32X3',
       iceServers: [{ urls: ['stun:stun.l.google.com:19302'] }],
     });
 
-    client.forwardSignal('ship-83a1', {
+    client.forwardSignal('K32X3', {
       type: 'offer',
       sdp: 'v=0\r\no=- 1 2 IN IP4 127.0.0.1\r\na=ice-pwd:offerSecret\r\n',
     });
     socket.simulateServerEvent('signal:receive', {
-      roomId: 'ship-83a1',
+      roomId: 'K32X3',
       peerId: 'peer-b',
       signalData: {
         type: 'answer',
@@ -501,9 +501,9 @@ describe('createSignalingClient', () => {
       },
     });
 
-    client.leaveRoom('ship-83a1');
+    client.leaveRoom('K32X3');
     socket.simulateServerEvent('peer:left', {
-      roomId: 'ship-83a1',
+      roomId: 'K32X3',
       peerId: 'peer-b',
       reason: 'leave',
     });
@@ -512,13 +512,13 @@ describe('createSignalingClient', () => {
 
     expect(socket.emittedEvents).toEqual([
       { event: 'room:create', args: [{}] },
-      { event: 'room:join', args: [{ roomId: 'ship-83a1' }] },
-      { event: 'ice:get', args: [{ roomId: 'ship-83a1' }] },
+      { event: 'room:join', args: [{ roomId: 'K32X3' }] },
+      { event: 'ice:get', args: [{ roomId: 'K32X3' }] },
       {
         event: 'signal:forward',
         args: [
           {
-            roomId: 'ship-83a1',
+            roomId: 'K32X3',
             signalData: {
               type: 'offer',
               sdp: 'v=0\r\no=- 1 2 IN IP4 127.0.0.1\r\na=ice-pwd:offerSecret\r\n',
@@ -526,13 +526,13 @@ describe('createSignalingClient', () => {
           },
         ],
       },
-      { event: 'room:leave', args: [{ roomId: 'ship-83a1' }] },
+      { event: 'room:leave', args: [{ roomId: 'K32X3' }] },
       { event: 'room:join', args: [{ roomId: 'bad-room' }] },
     ]);
 
     expect(serverCreated).toEqual([
       {
-        roomId: 'ship-83a1',
+        roomId: 'K32X3',
         peerId: 'peer-a',
         negotiationDuty: 'offerer',
       },
@@ -567,7 +567,7 @@ describe('createSignalingClient', () => {
     const socket = ioFactory.lastSocket;
 
     socket.simulateServerEvent('room:error', {
-      roomId: 'ship-83a1',
+      roomId: 'K32X3',
       code: 'ROOM_FULL',
       message: 'This room is already occupied.',
     });
@@ -579,7 +579,7 @@ describe('createSignalingClient', () => {
       lastError: {
         source: 'room:error',
         code: 'ROOM_FULL',
-        roomId: 'ship-83a1',
+        roomId: 'K32X3',
         message: 'This room is already occupied.',
         timestamp: '2026-11-18T15:20:00.000Z',
       },
@@ -662,7 +662,7 @@ describe('createSignalingClient', () => {
 
     // Late simulated events must not reach disposed subscribers
     socket.simulateServerEvent('room:created', {
-      roomId: 'ship-83a1',
+      roomId: 'K32X3',
       peerId: 'peer-a',
       negotiationDuty: 'offerer',
     });

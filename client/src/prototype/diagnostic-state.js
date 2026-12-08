@@ -36,7 +36,7 @@ const VALID_SIGNAL_KINDS = new Set(['sdp', 'ice', 'unknown']);
 const VALID_SDP_TYPES = new Set(['offer', 'answer', 'pranswer', 'rollback']);
 const VALID_ICE_SCHEMES = new Set(['stun', 'stuns', 'turn', 'turns']);
 
-const ROOM_ID_PATTERN = /^ship-[a-f0-9]{4}$/;
+const ROOM_ID_PATTERN = /^[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{5}$/;
 const SAFE_PEER_ID_PATTERN = /^[A-Za-z0-9_-]{1,128}$/;
 const DEFAULT_MAX_LOG_ENTRIES = 200;
 
@@ -1158,7 +1158,7 @@ export function createRoomLifecycleActions(signalingClient, setState) {
   }
 
   function joinRoom(rawRoomId, options) {
-    const roomId = typeof rawRoomId === 'string' ? rawRoomId.trim() : '';
+    const roomId = typeof rawRoomId === 'string' ? rawRoomId.trim().toUpperCase() : '';
     if (!roomId) {
       return false;
     }

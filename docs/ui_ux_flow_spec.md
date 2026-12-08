@@ -7,10 +7,10 @@ Shipri presents a two-peer room with an encrypted shared file board (`FF-0`). Th
 ## 1. Room Entry & Key Lifecycle
 
 ### Create room
-The creating peer generates a 256-bit CSPRNG master secret and persistent 16-byte `memberId`, derives the HKDF `shipri-room-auth-v1` `authVerifier`, creates the room via Socket.IO, caches `{ masterKeyBase64Url, memberId }` in tab-scoped `sessionStorage` keyed by `roomId`, displays the shareable URL (`https://shipri.app/room/ship-xxxx#key=...`) plus QR code, and enters the room board immediately.
+The creating peer generates a 256-bit CSPRNG master secret and persistent 16-byte `memberId`, derives the HKDF `shipri-room-auth-v1` `authVerifier`, creates the room via Socket.IO, caches `{ masterKeyBase64Url, memberId }` in tab-scoped `sessionStorage` keyed by `roomId`, displays the shareable URL (`https://shipri.app/room/K7M9P#key=...`) plus QR code, and enters the room board immediately.
 
 ### Join room
-The joining peer opens the shared link, extracts `#key=...` from the URL fragment, immediately strips the fragment from the address bar via `window.history.replaceState(null, '', window.location.pathname)`, caches `{ masterKeyBase64Url, memberId }` in tab-scoped `sessionStorage` for same-tab reload recovery, derives `authToken` via HKDF `shipri-room-auth-v1`, joins via Socket.IO, and enters the same room board.
+The joining peer opens the shared link or enters the five-character code. Manual code and path URL entry trim whitespace and uppercase the code. A shared link also supplies `#key=...` in the URL fragment, which the client immediately strips from the address bar via `window.history.replaceState(null, '', window.location.pathname)`. The client caches `{ masterKeyBase64Url, memberId }` in tab-scoped `sessionStorage` for same-tab reload recovery, derives `authToken` via HKDF `shipri-room-auth-v1`, joins via Socket.IO, and enters the same room board.
 
 * Creator and joiner labels and `offerer`/`answerer` negotiation duties are never shown as transfer roles.
 * Leaving the room (`room:leave`), resetting the session, or encountering a terminal room error (`ROOM_NOT_FOUND`, `UNAUTHORIZED`, `ROOM_FULL`) immediately clears the room key from memory and `sessionStorage`.
@@ -24,7 +24,7 @@ The main screen contains:
 
 * room connection state (`waiting_for_peer`, `connected`, `reconnecting`) and direct vs. relayed (`TURN`) indicator with relay bandwidth notice when relayed;
 * copy-link and offline browser QR controls (`client/src/ui/qr-code.js`, `client/src/ui/RoomBoardApp.jsx`, `client/src/ui/room-board-controller.js`) copying or encoding the full `#key=` URL locally on demand without exposing it in the visible address bar;
-* room entry controls supporting either canonical `ship-xxxx` room IDs or pasted invite URLs containing `#key=` (`parseRoomEntryInput`);
+* room entry controls supporting either canonical `K7M9P` room IDs or pasted invite URLs containing `#key=` (`parseRoomEntryInput`);
 * a keyboard-accessible drag-and-drop dropzone (`tabIndex={0}`, `Enter`/`Space`) and file picker available to either peer at any time;
 * cards for local files (`Shared by you`) with `Remove` action;
 * cards for decrypted remote files (`Available from peer`) with `Download` action and pre-evaluated browser capability/limit status;

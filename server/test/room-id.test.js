@@ -59,7 +59,7 @@ afterEach(async () => {
 });
 
 describe('room ID generation and validation', () => {
-  test('generateRoomId produces canonical ship-[a-f0-9]{4} IDs without Math.random', () => {
+  test('generateRoomId produces canonical five-character IDs without Math.random', () => {
     const mathRandomSpy = vi.spyOn(Math, 'random');
 
     for (let i = 0; i < 20; i += 1) {
@@ -69,26 +69,26 @@ describe('room ID generation and validation', () => {
     expect(mathRandomSpy).not.toHaveBeenCalled();
   });
 
-  test('generateRoomId requests 2 bytes from injected CSPRNG and formats hex', () => {
-    const customRandomBytes = vi.fn(() => Buffer.from([0x0a, 0xbc]));
+  test('generateRoomId indexes five uniform CSPRNG bytes into the alphabet', () => {
+    const customRandomBytes = vi.fn(() => Buffer.from([0, 1, 31, 32, 255]));
 
-    expect(generateRoomId(customRandomBytes)).toBe('ship-0abc');
-    expect(customRandomBytes).toHaveBeenCalledWith(2);
+    expect(generateRoomId(customRandomBytes)).toBe('23Z2Z');
+    expect(customRandomBytes).toHaveBeenCalledWith(5);
   });
 
   test('allocateUniqueRoomId retries colliding IDs and returns the first unused ID', () => {
-    const activeRooms = new Map([['ship-aaaa', {}], ['ship-bbbb', {}]]);
+    const activeRooms = new Map([['K3CPC', {}], ['K3GXV', {}]]);
     const createId = vi
       .fn()
-      .mockReturnValueOnce('ship-aaaa')
-      .mockReturnValueOnce('ship-bbbb')
-      .mockReturnValueOnce('ship-83a1');
+      .mockReturnValueOnce('K3CPC')
+      .mockReturnValueOnce('K3GXV')
+      .mockReturnValueOnce('K32X3');
 
-    expect(allocateUniqueRoomId(activeRooms, createId)).toBe('ship-83a1');
+    expect(allocateUniqueRoomId(activeRooms, createId)).toBe('K32X3');
     expect(createId).toHaveBeenCalledTimes(3);
   });
 
-  test.each(['ship-0000', 'ship-83a1', 'ship-ffff'])(
+  test.each(['22222', 'K7M9P', 'ZZZZZ'])(
     'isValidRoomId returns true for canonical ID %j',
     (roomId) => {
       expect(isValidRoomId(roomId)).toBe(true);
@@ -105,15 +105,21 @@ describe('room ID generation and validation', () => {
     'ship-ABCD',
     'ship-zzzz',
     'room-83a1',
-    'ship-83a1/../../etc',
-    'ship-83a1; DROP TABLE rooms;',
+    'K32X3/../../etc',
+    'K32X3; DROP TABLE rooms;',
+    '00000',
+    'IIIII',
+    'OOOOO',
+    'k7m9p',
+    'K7M9',
+    'K7M9P2',
   ])('isValidRoomId returns false for malformed value %j', (roomId) => {
     expect(isValidRoomId(roomId)).toBe(false);
   });
 });
 
 describe('payload validation', () => {
-  test.each([null, undefined, 'ship-83a1', []])(
+  test.each([null, undefined, 'K32X3', []])(
     'validateRoomJoinPayload rejects non-object payload %j with INVALID_PAYLOAD',
     (payload) => {
       const result = validateRoomJoinPayload(payload);
@@ -124,8 +130,8 @@ describe('payload validation', () => {
   );
 
   test.each([
-    { room_id: 'ship-83a1' },
-    { roomId: 'ship-83a1', extra: true },
+    { room_id: 'K32X3' },
+    { roomId: 'K32X3', extra: true },
   ])(
     'validateRoomJoinPayload rejects unsupported top-level fields %j with INVALID_PAYLOAD',
     (payload) => {
@@ -154,10 +160,10 @@ describe('payload validation', () => {
   test.each([
     null,
     undefined,
-    'ship-83a1',
+    'K32X3',
     [],
-    { room_id: 'ship-83a1', signalData: { type: 'offer' } },
-    { roomId: 'ship-83a1', signalData: { type: 'offer' }, extra: true },
+    { room_id: 'K32X3', signalData: { type: 'offer' } },
+    { roomId: 'K32X3', signalData: { type: 'offer' }, extra: true },
   ])(
     'validateSignalForwardPayload rejects malformed envelope %j with INVALID_PAYLOAD',
     (payload) => {
@@ -169,14 +175,14 @@ describe('payload validation', () => {
 
   test('validateSignalForwardPayload rejects missing or non-object signalData with INVALID_PAYLOAD', () => {
     for (const payload of [
-      { roomId: 'ship-83a1' },
-      { roomId: 'ship-83a1', signalData: null },
-      { roomId: 'ship-83a1', signalData: 'sdp' },
+      { roomId: 'K32X3' },
+      { roomId: 'K32X3', signalData: null },
+      { roomId: 'K32X3', signalData: 'sdp' },
     ]) {
       const result = validateSignalForwardPayload(payload);
       expect(result.ok).toBe(false);
       expect(result.error.code).toBe('INVALID_PAYLOAD');
-      expect(result.error.roomId).toBe('ship-83a1');
+      expect(result.error.roomId).toBe('K32X3');
     }
 
     const invalidRoomAndSignal = validateSignalForwardPayload({
@@ -200,7 +206,7 @@ describe('payload validation', () => {
 });
 
 describe('Socket.IO room ID and payload validation integration', () => {
-  test('room:create emits a canonical ship-[a-f0-9]{4} roomId', async () => {
+  test('room:create emits a canonical [23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{5} roomId', async () => {
     const server = await startIsolatedServer();
     const client = await createSocketClient(server.baseUrl);
     clients.add(client);
@@ -214,8 +220,8 @@ describe('Socket.IO room ID and payload validation integration', () => {
     'ship-XYZ',
     'ship-12345',
     123,
-    'ship-83a1/../../etc',
-    'ship-83a1; DROP TABLE rooms;',
+    'K32X3/../../etc',
+    'K32X3; DROP TABLE rooms;',
   ])(
     'room:join rejects malformed roomId %j with INVALID_ROOM_ID',
     async (roomId) => {
@@ -234,7 +240,7 @@ describe('Socket.IO room ID and payload validation integration', () => {
     },
   );
 
-  test.each([null, 'ship-83a1', { room_id: 'ship-83a1' }])(
+  test.each([null, 'K32X3', { room_id: 'K32X3' }])(
     'room:join rejects invalid payload %j with INVALID_PAYLOAD',
     async (payload) => {
       const server = await startIsolatedServer();
@@ -263,10 +269,10 @@ describe('Socket.IO room ID and payload validation integration', () => {
     const invalidSignalError = await emitAndWait(
       client,
       'signal:forward',
-      { roomId: 'ship-83a1', signalData: 'raw-sdp' },
+      { roomId: 'K32X3', signalData: 'raw-sdp' },
       'room:error',
     );
     expect(invalidSignalError.code).toBe('INVALID_PAYLOAD');
-    expect(invalidSignalError.roomId).toBe('ship-83a1');
+    expect(invalidSignalError.roomId).toBe('K32X3');
   });
 });

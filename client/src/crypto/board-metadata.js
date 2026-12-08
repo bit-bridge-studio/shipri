@@ -8,7 +8,7 @@ export const BOARD_METADATA_HKDF_INFO = 'shipri-board-metadata-v1';
 export const FIXED_CHUNK_SIZE_BYTES = 65536;
 export const FILE_ID_BYTES = 16;
 
-const CANONICAL_ROOM_ID_PATTERN = /^ship-[a-f0-9]{4}$/;
+const CANONICAL_ROOM_ID_PATTERN = /^[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{5}$/;
 const ALLOWED_METADATA_KEYS = new Set([
   'fileName',
   'fileSize',
@@ -68,7 +68,7 @@ export async function deriveBoardMetadataKey(masterKeyBytes, roomId) {
     throw new TypeError('Expected a 32-byte Uint8Array master key.');
   }
   if (!isValidRoomId(roomId)) {
-    throw new TypeError('Expected a canonical roomId matching ship-[a-f0-9]{4}.');
+    throw new TypeError('Expected a canonical roomId matching [23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{5}.');
   }
 
   const encoder = new TextEncoder();

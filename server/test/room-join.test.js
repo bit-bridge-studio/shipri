@@ -215,12 +215,12 @@ describe('Socket.IO room:join and room capacity', () => {
     const error = await emitAndWait(
       peer,
       'room:join',
-      { roomId: 'ship-9999' },
+      { roomId: 'K38ET' },
       'room:error',
     );
 
     expect(error).toEqual({
-      roomId: 'ship-9999',
+      roomId: 'K38ET',
       code: 'ROOM_NOT_FOUND',
       message: expect.any(String),
     });
@@ -247,8 +247,8 @@ describe('Socket.IO room:join and room capacity', () => {
 
   test.each([
     [null],
-    [{ room_id: 'ship-83a1' }],
-    [{ roomId: 'ship-83a1', extra: true }],
+    [{ room_id: 'K32X3' }],
+    [{ roomId: 'K32X3', extra: true }],
   ])(
     'rejects invalid payload %j with INVALID_PAYLOAD',
     async (payload) => {
@@ -412,11 +412,11 @@ describe('Socket.IO room:join and room capacity', () => {
     const notFoundFirst = await emitAndWait(
       peerA,
       'room:join',
-      { roomId: 'ship-9999' },
+      { roomId: 'K38ET' },
       'room:error',
     );
     expect(notFoundFirst).toEqual({
-      roomId: 'ship-9999',
+      roomId: 'K38ET',
       code: 'ROOM_NOT_FOUND',
       message: expect.any(String),
     });

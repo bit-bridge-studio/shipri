@@ -232,7 +232,7 @@ describe('Adaptive FLOW_CREDIT & transport buffer tuning (#140)', () => {
 
   it('applies high_throughput bufferedAmount thresholds in createOwnerChunkStreamer without violating backpressure', async () => {
     const { masterKeyBytes } = generateMasterKey();
-    const roomId = 'ship-4141';
+    const roomId = 'K2JC3';
     const fileSize = FIXED_CHUNK_SIZE_BYTES * 3;
     const file = createMockFile(createDeterministicBytes(fileSize));
     const localBoard = createLocalFileBoard({ roomId, masterKeyBytes });
@@ -343,7 +343,7 @@ describe('Adaptive FLOW_CREDIT & transport buffer tuning (#140)', () => {
 
   it('grants 8 MiB FLOW_CREDIT windows monotonically in createDownloaderReceiver and fails closed with FLOW_CREDIT_EXCEEDED', async () => {
     const { masterKeyBytes } = generateMasterKey();
-    const roomId = 'ship-4242';
+    const roomId = 'K2JL4';
     const ownerId = generateMemberId();
     const downloaderId = generateMemberId();
     const direction = `${ownerId}->${downloaderId}`;
@@ -444,7 +444,7 @@ describe('Adaptive FLOW_CREDIT & transport buffer tuning (#140)', () => {
 
   it('wires selectedPath and browser sink capability into createTransferCoordinator profile selection', async () => {
     const { masterKeyBytes } = generateMasterKey();
-    const roomId = 'ship-4343';
+    const roomId = 'K2JU5';
     const memberA = generateMemberId();
     const memberB = generateMemberId();
     const desktopWindow = {

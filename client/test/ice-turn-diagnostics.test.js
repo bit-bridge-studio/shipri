@@ -4,7 +4,7 @@ import { validateIceCredentialsPayload } from '../src/prototype/ice-diagnostics.
 describe('validateIceCredentialsPayload with production TURN support', () => {
   test('accepts STUN plus ephemeral TURN entries when allowTurn is enabled without exposing credentials in summary', () => {
     const payload = {
-      roomId: 'ship-83a1',
+      roomId: 'K32X3',
       iceServers: [
         {
           urls: [
@@ -24,7 +24,7 @@ describe('validateIceCredentialsPayload with production TURN support', () => {
     };
 
     const result = validateIceCredentialsPayload(payload, {
-      expectedRoomId: 'ship-83a1',
+      expectedRoomId: 'K32X3',
       allowTurn: true,
     });
 
@@ -49,7 +49,7 @@ describe('validateIceCredentialsPayload with production TURN support', () => {
   test('rejects TURN entries missing credentials or carrying unexpected secret fields', () => {
     const missingCreds = validateIceCredentialsPayload(
       {
-        roomId: 'ship-83a1',
+        roomId: 'K32X3',
         iceServers: [
           {
             urls: ['turn:turn.shipri.app:3478?transport=udp'],
@@ -63,7 +63,7 @@ describe('validateIceCredentialsPayload with production TURN support', () => {
 
     const leakedSecretField = validateIceCredentialsPayload(
       {
-        roomId: 'ship-83a1',
+        roomId: 'K32X3',
         iceServers: [
           {
             urls: ['turn:turn.shipri.app:3478?transport=udp'],

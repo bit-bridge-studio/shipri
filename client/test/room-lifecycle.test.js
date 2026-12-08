@@ -42,14 +42,14 @@ describe('POC room lifecycle reducers', () => {
     });
 
     const created = applyRoomCreated(initial, {
-      roomId: 'ship-83a1',
+      roomId: 'K32X3',
       peerId: 'peer-creator-1',
       negotiationDuty: 'offerer',
     });
 
     expect(created).toEqual({
       connectionStatus: 'connected',
-      roomId: 'ship-83a1',
+      roomId: 'K32X3',
       peerState: 'waiting_for_peer',
       entryRole: 'creator',
       negotiationDuty: 'offerer',
@@ -85,13 +85,13 @@ describe('POC room lifecycle reducers', () => {
       connectionStatus: 'connected',
     });
     const joinerConnected = applyRoomJoined(joinerInitial, {
-      roomId: 'ship-83a1',
+      roomId: 'K32X3',
       peerId: 'peer-joiner-2',
       negotiationDuty: 'answerer',
     });
 
     expect(joinerConnected).toMatchObject({
-      roomId: 'ship-83a1',
+      roomId: 'K32X3',
       peerState: 'connected',
       entryRole: 'joiner',
       negotiationDuty: 'answerer',
@@ -102,18 +102,18 @@ describe('POC room lifecycle reducers', () => {
     const creatorWaiting = applyRoomCreated(
       createInitialPrototypeState({ connectionStatus: 'connected' }),
       {
-        roomId: 'ship-83a1',
+        roomId: 'K32X3',
         peerId: 'peer-creator-1',
         negotiationDuty: 'offerer',
       },
     );
     const creatorConnected = applyPeerJoined(creatorWaiting, {
-      roomId: 'ship-83a1',
+      roomId: 'K32X3',
       peerId: 'peer-joiner-2',
     });
 
     expect(creatorConnected).toMatchObject({
-      roomId: 'ship-83a1',
+      roomId: 'K32X3',
       peerState: 'connected',
       entryRole: 'creator',
       negotiationDuty: 'offerer',
@@ -123,7 +123,7 @@ describe('POC room lifecycle reducers', () => {
 
     // Mismatched room peer:joined notification is ignored.
     const ignored = applyPeerJoined(creatorWaiting, {
-      roomId: 'ship-ffff',
+      roomId: 'K3ZZZ',
       peerId: 'peer-other',
     });
     expect(ignored).toEqual(creatorWaiting);
@@ -132,7 +132,7 @@ describe('POC room lifecycle reducers', () => {
   test('applyPeerLeft keeps remaining creator or joiner in room as offerer and supports replacement peer:joined', () => {
     const creatorConnected = createInitialPrototypeState({
       connectionStatus: 'connected',
-      roomId: 'ship-83a1',
+      roomId: 'K32X3',
       peerState: 'connected',
       entryRole: 'creator',
       negotiationDuty: 'offerer',
@@ -141,13 +141,13 @@ describe('POC room lifecycle reducers', () => {
     });
 
     const creatorWaitingAgain = applyPeerLeft(creatorConnected, {
-      roomId: 'ship-83a1',
+      roomId: 'K32X3',
       peerId: 'peer-2',
       reason: 'leave',
     });
 
     expect(creatorWaitingAgain).toMatchObject({
-      roomId: 'ship-83a1',
+      roomId: 'K32X3',
       peerState: 'waiting_for_peer',
       entryRole: 'creator',
       negotiationDuty: 'offerer',
@@ -157,7 +157,7 @@ describe('POC room lifecycle reducers', () => {
 
     const joinerConnected = createInitialPrototypeState({
       connectionStatus: 'connected',
-      roomId: 'ship-83a1',
+      roomId: 'K32X3',
       peerState: 'connected',
       entryRole: 'joiner',
       negotiationDuty: 'answerer',
@@ -166,13 +166,13 @@ describe('POC room lifecycle reducers', () => {
     });
 
     const joinerPromoted = applyPeerLeft(joinerConnected, {
-      roomId: 'ship-83a1',
+      roomId: 'K32X3',
       peerId: 'peer-1',
       reason: 'disconnect',
     });
 
     expect(joinerPromoted).toMatchObject({
-      roomId: 'ship-83a1',
+      roomId: 'K32X3',
       peerState: 'waiting_for_peer',
       entryRole: 'joiner',
       negotiationDuty: 'offerer',
@@ -181,12 +181,12 @@ describe('POC room lifecycle reducers', () => {
     });
 
     const joinerWithReplacement = applyPeerJoined(joinerPromoted, {
-      roomId: 'ship-83a1',
+      roomId: 'K32X3',
       peerId: 'peer-3',
     });
 
     expect(joinerWithReplacement).toMatchObject({
-      roomId: 'ship-83a1',
+      roomId: 'K32X3',
       peerState: 'connected',
       entryRole: 'joiner',
       negotiationDuty: 'offerer',
@@ -197,7 +197,7 @@ describe('POC room lifecycle reducers', () => {
     // Mismatched room peer:left does not alter active membership.
     expect(
       applyPeerLeft(joinerConnected, {
-        roomId: 'ship-9999',
+        roomId: 'K38ET',
         peerId: 'peer-1',
         reason: 'leave',
       }),
@@ -207,7 +207,7 @@ describe('POC room lifecycle reducers', () => {
   test('applyLocalRoomLeave and resetRoomMembership clear active room while preserving eventLog and optional state helpers preserve room fields', () => {
     let state = createInitialPrototypeState({
       connectionStatus: 'connected',
-      roomId: 'ship-83a1',
+      roomId: 'K32X3',
       peerState: 'connected',
       entryRole: 'joiner',
       negotiationDuty: 'answerer',
@@ -219,7 +219,7 @@ describe('POC room lifecycle reducers', () => {
       event: 'room:joined',
       timestamp: '2026-11-18T16:00:00.000Z',
       payload: {
-        roomId: 'ship-83a1',
+        roomId: 'K32X3',
         peerId: 'peer-2',
         negotiationDuty: 'answerer',
       },
@@ -242,7 +242,7 @@ describe('POC room lifecycle reducers', () => {
     });
     expect(errored).toMatchObject({
       connectionStatus: 'error',
-      roomId: 'ship-83a1',
+      roomId: 'K32X3',
       peerState: 'connected',
       entryRole: 'joiner',
       negotiationDuty: 'answerer',
@@ -250,7 +250,7 @@ describe('POC room lifecycle reducers', () => {
     });
 
     // Mismatched room leave request leaves state unchanged.
-    expect(applyLocalRoomLeave(state, 'ship-1111')).toEqual(state);
+    expect(applyLocalRoomLeave(state, 'K26AK')).toEqual(state);
 
     const left = applyLocalRoomLeave(state);
     expect(left).toEqual({
@@ -314,14 +314,14 @@ describe('createRoomLifecycleActions and bindSignalingClient room flow', () => {
     });
 
     socketA.simulateServerEvent('room:created', {
-      roomId: 'ship-83a1',
+      roomId: 'K32X3',
       peerId: 'peer-a',
       negotiationDuty: 'offerer',
     });
 
     expect(peerA.getState()).toMatchObject({
       connectionStatus: 'connected',
-      roomId: 'ship-83a1',
+      roomId: 'K32X3',
       peerState: 'waiting_for_peer',
       entryRole: 'creator',
       negotiationDuty: 'offerer',
@@ -333,24 +333,24 @@ describe('createRoomLifecycleActions and bindSignalingClient room flow', () => {
     expect(actionsB.joinRoom('   ')).toBe(false);
     expect(socketB.emittedEvents).toEqual([]);
 
-    expect(actionsB.joinRoom('  ship-83a1  ')).toBe(true);
+    expect(actionsB.joinRoom('  K32X3  ')).toBe(true);
     expect(socketB.emittedEvents).toContainEqual({
       event: 'room:join',
-      args: [{ roomId: 'ship-83a1' }],
+      args: [{ roomId: 'K32X3' }],
     });
 
     socketB.simulateServerEvent('room:joined', {
-      roomId: 'ship-83a1',
+      roomId: 'K32X3',
       peerId: 'peer-b',
       negotiationDuty: 'answerer',
     });
     socketA.simulateServerEvent('peer:joined', {
-      roomId: 'ship-83a1',
+      roomId: 'K32X3',
       peerId: 'peer-b',
     });
 
     expect(peerB.getState()).toMatchObject({
-      roomId: 'ship-83a1',
+      roomId: 'K32X3',
       peerState: 'connected',
       entryRole: 'joiner',
       negotiationDuty: 'answerer',
@@ -358,7 +358,7 @@ describe('createRoomLifecycleActions and bindSignalingClient room flow', () => {
       remotePeerId: null,
     });
     expect(peerA.getState()).toMatchObject({
-      roomId: 'ship-83a1',
+      roomId: 'K32X3',
       peerState: 'connected',
       entryRole: 'creator',
       negotiationDuty: 'offerer',
@@ -368,11 +368,11 @@ describe('createRoomLifecycleActions and bindSignalingClient room flow', () => {
 
     // 3. Creator (Peer A) leaves explicitly while joiner (Peer B) remains and becomes offerer.
     expect(actionsA.leaveRoom('   ')).toBe(false);
-    expect(actionsA.leaveRoom('ship-83a1')).toBe(true);
+    expect(actionsA.leaveRoom('K32X3')).toBe(true);
 
     expect(socketA.emittedEvents).toContainEqual({
       event: 'room:leave',
-      args: [{ roomId: 'ship-83a1' }],
+      args: [{ roomId: 'K32X3' }],
     });
     expect(peerA.getState()).toMatchObject({
       connectionStatus: 'connected',
@@ -392,14 +392,14 @@ describe('createRoomLifecycleActions and bindSignalingClient room flow', () => {
     ]);
 
     socketB.simulateServerEvent('peer:left', {
-      roomId: 'ship-83a1',
+      roomId: 'K32X3',
       peerId: 'peer-a',
       reason: 'leave',
     });
 
     expect(peerB.getState()).toMatchObject({
       connectionStatus: 'connected',
-      roomId: 'ship-83a1',
+      roomId: 'K32X3',
       peerState: 'waiting_for_peer',
       entryRole: 'joiner',
       negotiationDuty: 'offerer',
@@ -409,11 +409,11 @@ describe('createRoomLifecycleActions and bindSignalingClient room flow', () => {
 
     // 4. Replacement peer joins Peer B, then Peer B leaves explicitly.
     socketB.simulateServerEvent('peer:joined', {
-      roomId: 'ship-83a1',
+      roomId: 'K32X3',
       peerId: 'peer-c',
     });
     expect(peerB.getState()).toMatchObject({
-      roomId: 'ship-83a1',
+      roomId: 'K32X3',
       peerState: 'connected',
       entryRole: 'joiner',
       negotiationDuty: 'offerer',
@@ -421,7 +421,7 @@ describe('createRoomLifecycleActions and bindSignalingClient room flow', () => {
       remotePeerId: 'peer-c',
     });
 
-    expect(actionsB.leaveRoom('  ship-83a1  ')).toBe(true);
+    expect(actionsB.leaveRoom('  K32X3  ')).toBe(true);
     expect(peerB.getState()).toMatchObject({
       connectionStatus: 'connected',
       roomId: null,
@@ -475,24 +475,24 @@ describe('createRoomLifecycleActions and bindSignalingClient room flow', () => {
 
     actionsA.createRoom();
     socketA.simulateServerEvent('room:created', {
-      roomId: 'ship-83a1',
+      roomId: 'K32X3',
       peerId: 'peer-a',
       negotiationDuty: 'offerer',
     });
 
-    actionsB.joinRoom('ship-83a1');
+    actionsB.joinRoom('K32X3');
     socketB.simulateServerEvent('room:joined', {
-      roomId: 'ship-83a1',
+      roomId: 'K32X3',
       peerId: 'peer-b',
       negotiationDuty: 'answerer',
     });
     socketA.simulateServerEvent('peer:joined', {
-      roomId: 'ship-83a1',
+      roomId: 'K32X3',
       peerId: 'peer-b',
     });
 
     // Joiner leaves explicitly while creator remains waiting in the room.
-    expect(actionsB.leaveRoom('ship-83a1')).toBe(true);
+    expect(actionsB.leaveRoom('K32X3')).toBe(true);
     expect(peerB.getState()).toMatchObject({
       roomId: null,
       peerState: 'unaffiliated',
@@ -501,12 +501,12 @@ describe('createRoomLifecycleActions and bindSignalingClient room flow', () => {
     });
 
     socketA.simulateServerEvent('peer:left', {
-      roomId: 'ship-83a1',
+      roomId: 'K32X3',
       peerId: 'peer-b',
       reason: 'leave',
     });
     expect(peerA.getState()).toMatchObject({
-      roomId: 'ship-83a1',
+      roomId: 'K32X3',
       peerState: 'waiting_for_peer',
       entryRole: 'creator',
       negotiationDuty: 'offerer',
@@ -516,7 +516,7 @@ describe('createRoomLifecycleActions and bindSignalingClient room flow', () => {
 
     // Replacement peer joins, then disconnects unexpectedly.
     socketA.simulateServerEvent('peer:joined', {
-      roomId: 'ship-83a1',
+      roomId: 'K32X3',
       peerId: 'peer-c',
     });
     expect(peerA.getState()).toMatchObject({
@@ -526,12 +526,12 @@ describe('createRoomLifecycleActions and bindSignalingClient room flow', () => {
     });
 
     socketA.simulateServerEvent('peer:left', {
-      roomId: 'ship-83a1',
+      roomId: 'K32X3',
       peerId: 'peer-c',
       reason: 'disconnect',
     });
     expect(peerA.getState()).toMatchObject({
-      roomId: 'ship-83a1',
+      roomId: 'K32X3',
       peerState: 'waiting_for_peer',
       entryRole: 'creator',
       negotiationDuty: 'offerer',
@@ -559,12 +559,12 @@ describe('createRoomLifecycleActions and bindSignalingClient room flow', () => {
     const socket = ioFactory.lastSocket;
 
     socket.simulateServerEvent('room:created', {
-      roomId: 'ship-83a1',
+      roomId: 'K32X3',
       peerId: 'peer-a',
       negotiationDuty: 'offerer',
     });
     socket.simulateServerEvent('peer:joined', {
-      roomId: 'ship-83a1',
+      roomId: 'K32X3',
       peerId: 'peer-b',
     });
 
@@ -593,7 +593,7 @@ describe('createRoomLifecycleActions and bindSignalingClient room flow', () => {
     const countBeforeLateEvents = harness.getState().eventLog.length;
     socket.simulateConnect();
     socket.simulateServerEvent('room:created', {
-      roomId: 'ship-beef',
+      roomId: 'K3HRH',
       peerId: 'peer-late',
       negotiationDuty: 'offerer',
     });
@@ -642,7 +642,7 @@ describe('createRoomLifecycleActions and bindSignalingClient room flow', () => {
 
     for (const listener of serverListeners.get('room:joined') ?? []) {
       listener({
-        roomId: 'ship-83a1',
+        roomId: 'K32X3',
         peerId: 'peer-b',
         negotiationDuty: 'answerer',
       });
@@ -690,7 +690,7 @@ describe('App static markup for room lifecycle controls and equal-peer duties', 
       React.createElement(App, {
         initialState: {
           connectionStatus: 'connected',
-          roomId: 'ship-83a1',
+          roomId: 'K32X3',
           peerState: 'waiting_for_peer',
           entryRole: 'creator',
           negotiationDuty: 'offerer',
@@ -698,7 +698,7 @@ describe('App static markup for room lifecycle controls and equal-peer duties', 
         },
       }),
     );
-    expect(creatorMarkup).toContain('ship-83a1');
+    expect(creatorMarkup).toContain('K32X3');
     expect(creatorMarkup).toContain('waiting_for_peer');
     expect(creatorMarkup).toContain('creator');
     expect(creatorMarkup).toContain('offerer');
@@ -708,7 +708,7 @@ describe('App static markup for room lifecycle controls and equal-peer duties', 
       React.createElement(App, {
         initialState: {
           connectionStatus: 'connected',
-          roomId: 'ship-83a1',
+          roomId: 'K32X3',
           peerState: 'waiting_for_peer',
           entryRole: 'joiner',
           negotiationDuty: 'offerer',

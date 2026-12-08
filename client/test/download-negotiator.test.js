@@ -12,7 +12,7 @@ import {
 import { createDownloadNegotiator } from '../src/transfer/download-negotiator.js';
 import { generateTransferId } from '../src/crypto/control-codec.js';
 
-const ROOM_ID = 'ship-4f2a';
+const ROOM_ID = 'K2MTC';
 
 function createMockFile({
   name,

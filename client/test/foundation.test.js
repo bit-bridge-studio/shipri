@@ -30,24 +30,24 @@ describe('frontend prototype test foundation', () => {
     expect(socket.emittedEvents).toEqual([{ event: 'room:create', args: [{}] }]);
 
     socket.simulateServerEvent('room:created', {
-      roomId: 'ship-83a1',
+      roomId: 'K32X3',
       peerId: 'peer-a',
       negotiationDuty: 'offerer',
     });
     socket.simulateServerEvent('peer:left', {
-      roomId: 'ship-83a1',
+      roomId: 'K32X3',
       peerId: 'peer-b',
       reason: 'leave',
     });
     socket.simulateServerEvent('peer:left', {
-      roomId: 'ship-83a1',
+      roomId: 'K32X3',
       peerId: 'peer-c',
       reason: 'disconnect',
     });
 
     expect(events).toEqual([
       ['connect', true],
-      ['room:created', 'ship-83a1'],
+      ['room:created', 'K32X3'],
       ['peer:left', 'leave'],
     ]);
     expect(socket.getListenerCount('peer:left')).toBe(0);

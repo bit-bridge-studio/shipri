@@ -466,7 +466,7 @@ describe('Backend POC staging deployment configuration', () => {
       client.emit('room:create', {});
     });
 
-    expect(createdRoom.roomId).toMatch(/^ship-[a-f0-9]{4}$/);
+    expect(createdRoom.roomId).toMatch(/^[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{5}$/);
     expect(createdRoom.negotiationDuty).toBe('offerer');
   });
 

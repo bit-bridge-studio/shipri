@@ -5,7 +5,8 @@ import {
   isValidAuthToken,
 } from './room-auth.js';
 
-export const ROOM_ID_PATTERN = /^ship-[a-f0-9]{4}$/;
+export const ROOM_ID_ALPHABET = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
+export const ROOM_ID_PATTERN = /^[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{5}$/;
 export const PEER_ID_PATTERN = /^peer-[a-f0-9]{16}$/;
 export const MAX_ROOM_ID_ATTEMPTS = 65_536;
 export const SIGNAL_DATA_MAX_BYTES = 65_536;
@@ -20,11 +21,11 @@ function isPlainObject(value) {
 }
 
 /**
- * Generates a canonical `ship-[a-f0-9]{4}` room identifier using Node.js CSPRNG.
+ * Generates a canonical five-character room identifier using Node.js CSPRNG.
  */
 export function generateRoomId(randomBytesFn = randomBytes) {
-  const bytes = randomBytesFn(2);
-  return `ship-${bytes.toString('hex')}`;
+  const bytes = randomBytesFn(5);
+  return Array.from(bytes, (byte) => ROOM_ID_ALPHABET[byte & 31]).join('');
 }
 
 /**
@@ -36,7 +37,7 @@ export function generatePeerId(randomBytesFn = randomBytes) {
 }
 
 /**
- * Checks whether a value matches the canonical `ship-[a-f0-9]{4}` room ID format.
+ * Checks whether a value matches the canonical five-character room ID format.
  */
 export function isValidRoomId(value) {
   return typeof value === 'string' && ROOM_ID_PATTERN.test(value);

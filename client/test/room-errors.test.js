@@ -186,7 +186,7 @@ describe('MALFORMED_TEST_SCENARIOS and runValidationScenario', () => {
 
     // Seed an active room waiting for a second peer so UNAUTHORIZED and PEER_UNAVAILABLE can run in context.
     socket.simulateServerEvent('room:created', {
-      roomId: 'ship-83a1',
+      roomId: 'K32X3',
       peerId: 'peer-a',
       negotiationDuty: 'offerer',
     });
@@ -214,14 +214,14 @@ describe('MALFORMED_TEST_SCENARIOS and runValidationScenario', () => {
       { event: 'room:join', args: ['not-a-plain-object'] },
       {
         event: 'room:join',
-        args: [{ roomId: 'ship-83a1', unsupportedField: 'validation-test' }],
+        args: [{ roomId: 'K32X3', unsupportedField: 'validation-test' }],
       },
       { event: 'room:join', args: [{ roomId: 'bad-id-input' }] },
-      { event: 'room:join', args: [{ roomId: 'ship-0000' }] },
+      { event: 'room:join', args: [{ roomId: 'K2222' }] },
       { event: 'room:create', args: [{}] },
       {
         event: 'signal:forward',
-        args: [{ roomId: 'ship-83a1', signalData: { type: 'offer' } }],
+        args: [{ roomId: 'K32X3', signalData: { type: 'offer' } }],
       },
     ]);
 
@@ -231,7 +231,7 @@ describe('MALFORMED_TEST_SCENARIOS and runValidationScenario', () => {
       'unauthorized-action',
       {
         roomId: null,
-        targetRoomId: 'ship-9999',
+        targetRoomId: 'K38ET',
       },
     );
     expect(unaffiliatedOutcome.ok).toBe(true);
@@ -245,7 +245,7 @@ describe('MALFORMED_TEST_SCENARIOS and runValidationScenario', () => {
         expectedCode: 'INVALID_PAYLOAD',
         event: 'signal:forward',
         payload: {
-          roomId: 'ship-83a1',
+          roomId: 'K32X3',
           signalData: {
             type: 'offer',
             sdp: 'v=0\r\no=- 1 2 IN IP4 203.0.113.55\r\na=ice-pwd:scenarioSecretPwd\r\n',
@@ -310,21 +310,21 @@ describe('disconnect cases, room:error handling, and selective recovery', () => 
     const socket = ioFactory.lastSocket;
 
     socket.simulateServerEvent('room:joined', {
-      roomId: 'ship-83a1',
+      roomId: 'K32X3',
       peerId: 'peer-joiner',
       negotiationDuty: 'answerer',
     });
 
     // Remote peer disconnects -> remaining peer stays in room as waiting_for_peer and offerer.
     socket.simulateServerEvent('peer:left', {
-      roomId: 'ship-83a1',
+      roomId: 'K32X3',
       peerId: 'peer-creator',
       reason: 'disconnect',
     });
 
     expect(harness.getState()).toMatchObject({
       connectionStatus: 'connected',
-      roomId: 'ship-83a1',
+      roomId: 'K32X3',
       peerState: 'waiting_for_peer',
       entryRole: 'joiner',
       negotiationDuty: 'offerer',
@@ -372,20 +372,20 @@ describe('disconnect cases, room:error handling, and selective recovery', () => 
     const waitingState = applyRoomCreated(
       createInitialPrototypeState({ connectionStatus: 'connected' }),
       {
-        roomId: 'ship-83a1',
+        roomId: 'K32X3',
         peerId: 'peer-a',
         negotiationDuty: 'offerer',
       },
     );
 
     const afterPeerUnavailable = applyRoomError(waitingState, {
-      roomId: 'ship-83a1',
+      roomId: 'K32X3',
       code: 'PEER_UNAVAILABLE',
       message: 'No second peer authToken=secretTok123',
     });
     expect(afterPeerUnavailable).toMatchObject({
       connectionStatus: 'connected',
-      roomId: 'ship-83a1',
+      roomId: 'K32X3',
       peerState: 'waiting_for_peer',
       entryRole: 'creator',
       negotiationDuty: 'offerer',
@@ -394,7 +394,7 @@ describe('disconnect cases, room:error handling, and selective recovery', () => 
       lastError: {
         source: 'room:error',
         code: 'PEER_UNAVAILABLE',
-        roomId: 'ship-83a1',
+        roomId: 'K32X3',
       },
     });
     expect(afterPeerUnavailable.lastError.message).not.toContain(
@@ -405,7 +405,7 @@ describe('disconnect cases, room:error handling, and selective recovery', () => 
       roomId: 'invalid-room#key=leakRoomFrag',
       message: 'Malformed room error without code',
     });
-    expect(malformedRoomError.roomId).toBe('ship-83a1');
+    expect(malformedRoomError.roomId).toBe('K32X3');
     expect(malformedRoomError.lastError).toEqual({
       source: 'room:error',
       code: 'UNKNOWN_ERROR',
@@ -427,24 +427,24 @@ describe('disconnect cases, room:error handling, and selective recovery', () => 
     const socket = ioFactory.lastSocket;
 
     socket.simulateServerEvent('room:created', {
-      roomId: 'ship-83a1',
+      roomId: 'K32X3',
       peerId: 'peer-a',
       negotiationDuty: 'offerer',
     });
     socket.simulateServerEvent('peer:joined', {
-      roomId: 'ship-83a1',
+      roomId: 'K32X3',
       peerId: 'peer-b',
     });
 
     socket.simulateServerEvent('room:error', {
-      roomId: 'ship-83a1',
+      roomId: 'K32X3',
       code: 'UNAUTHORIZED',
       message: 'Socket already belongs to an active room.',
     });
 
     expect(harness.getState()).toMatchObject({
       connectionStatus: 'connected',
-      roomId: 'ship-83a1',
+      roomId: 'K32X3',
       peerState: 'connected',
       entryRole: 'creator',
       negotiationDuty: 'offerer',
@@ -453,14 +453,14 @@ describe('disconnect cases, room:error handling, and selective recovery', () => 
       lastError: {
         source: 'room:error',
         code: 'UNAUTHORIZED',
-        roomId: 'ship-83a1',
+        roomId: 'K32X3',
       },
     });
 
     // Clearing error selectively keeps membership and does not resurrect on subsequent disconnect status snapshot.
     harness.setState((prev) => clearLastError(prev));
     expect(harness.getState().lastError).toBeNull();
-    expect(harness.getState().roomId).toBe('ship-83a1');
+    expect(harness.getState().roomId).toBe('K32X3');
     expect(harness.getState().peerState).toBe('connected');
 
     socket.simulateDisconnect('transport close');
@@ -474,7 +474,7 @@ describe('disconnect cases, room:error handling, and selective recovery', () => 
   test('clearLastError and recoverErrorState selectively reset only lastError (and draft input only when unaffiliated)', () => {
     const activeConnected = createInitialPrototypeState({
       connectionStatus: 'connected',
-      roomId: 'ship-83a1',
+      roomId: 'K32X3',
       peerState: 'connected',
       entryRole: 'creator',
       negotiationDuty: 'offerer',
@@ -483,7 +483,7 @@ describe('disconnect cases, room:error handling, and selective recovery', () => 
       lastError: {
         source: 'room:error',
         code: 'UNAUTHORIZED',
-        roomId: 'ship-83a1',
+        roomId: 'K32X3',
         message: 'Socket already belongs to an active room.',
       },
       eventLog: [
@@ -492,7 +492,7 @@ describe('disconnect cases, room:error handling, and selective recovery', () => 
           event: 'room:error',
           timestamp: '2026-11-18T17:30:00.000Z',
           payload: {
-            roomId: 'ship-83a1',
+            roomId: 'K32X3',
             code: 'UNAUTHORIZED',
             message: 'Socket already belongs to an active room.',
           },
@@ -505,7 +505,7 @@ describe('disconnect cases, room:error handling, and selective recovery', () => 
       ...activeConnected,
       lastError: null,
     });
-    expect(clearedActive.roomId).toBe('ship-83a1');
+    expect(clearedActive.roomId).toBe('K32X3');
     expect(clearedActive.peerState).toBe('connected');
     expect(clearedActive.eventLog).toHaveLength(1);
 
@@ -574,7 +574,7 @@ describe('App static markup for structured error diagnostics, disconnect notice,
       React.createElement(App, {
         initialState: {
           connectionStatus: 'connected',
-          roomId: 'ship-83a1',
+          roomId: 'K32X3',
           peerState: 'waiting_for_peer',
           entryRole: 'creator',
           negotiationDuty: 'offerer',
@@ -582,7 +582,7 @@ describe('App static markup for structured error diagnostics, disconnect notice,
           lastError: {
             source: 'room:error',
             code: 'ROOM_FULL',
-            roomId: 'ship-83a1',
+            roomId: 'K32X3',
             message: 'This room is already occupied.',
           },
           eventLog: [
@@ -591,7 +591,7 @@ describe('App static markup for structured error diagnostics, disconnect notice,
               event: 'peer:left',
               timestamp: '2026-11-18T17:40:00.000Z',
               payload: {
-                roomId: 'ship-83a1',
+                roomId: 'K32X3',
                 peerId: 'peer-2',
                 reason: 'disconnect',
               },
@@ -601,7 +601,7 @@ describe('App static markup for structured error diagnostics, disconnect notice,
               event: 'room:error',
               timestamp: '2026-11-18T17:40:01.000Z',
               payload: {
-                roomId: 'ship-83a1',
+                roomId: 'K32X3',
                 code: 'ROOM_FULL',
                 message:
                   'Room full authToken=secretUiTok v=0\r\no=- 1 2 IN IP4 198.51.100.3\r\na=ice-pwd:uiErrorPwd\r\n',
@@ -687,7 +687,7 @@ describe('App static markup for structured error diagnostics, disconnect notice,
       React.createElement(App, {
         initialState: {
           connectionStatus: 'connected',
-          roomId: 'ship-83a1',
+          roomId: 'K32X3',
           peerState: 'connected',
           entryRole: 'creator',
           negotiationDuty: 'offerer',

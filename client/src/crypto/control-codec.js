@@ -14,7 +14,7 @@ export const CONTROL_ENVELOPE_VERSION = 1;
 export const TRANSFER_ID_BYTES = 16;
 export const MEMBER_ID_BYTES = 16;
 
-const CANONICAL_ROOM_ID_PATTERN = /^ship-[a-f0-9]{4}$/;
+const CANONICAL_ROOM_ID_PATTERN = /^[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{5}$/;
 const AES_GCM_IV_BYTES = 12;
 const AES_GCM_TAG_BYTES = 16;
 const MAX_UINT32 = 0xffffffff;
@@ -156,7 +156,7 @@ export async function deriveControlKey(masterKeyBytes, roomId) {
     throw new TypeError('Expected a 32-byte Uint8Array master key.');
   }
   if (!isValidRoomId(roomId)) {
-    throw new TypeError('Expected a canonical roomId matching ship-[a-f0-9]{4}.');
+    throw new TypeError('Expected a canonical roomId matching [23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{5}.');
   }
 
   const encoder = new TextEncoder();

@@ -24,7 +24,7 @@ import {
 describe('authenticated transfer control messages (ticket [46])', () => {
   it('encrypts, authenticates, and validates every frozen control message type over shipri-control-v1 AEAD', async () => {
     const { masterKeyBytes } = generateMasterKey();
-    const roomId = 'ship-83a1';
+    const roomId = 'K32X3';
     const ownerMemberId = generateMemberId();
     const downloaderMemberId = generateMemberId();
     const direction = formatTransferDirection(ownerMemberId, downloaderMemberId);
@@ -347,7 +347,7 @@ describe('authenticated transfer control messages (ticket [46])', () => {
   it('fails closed on legacy FLOW_PAUSE/FLOW_RESUME, unknown types, forged envelopes, AAD swaps, and malformed payloads', async () => {
     const { masterKeyBytes } = generateMasterKey();
     const { masterKeyBytes: wrongKeyBytes } = generateMasterKey();
-    const roomId = 'ship-83a1';
+    const roomId = 'K32X3';
     const senderMemberId = generateMemberId();
     const otherMemberId = generateMemberId();
     const transferId = generateTransferId();
@@ -406,7 +406,7 @@ describe('authenticated transfer control messages (ticket [46])', () => {
       (
         await decryptControlMessage({
           masterKeyBytes,
-          roomId: 'ship-9999',
+          roomId: 'K38ET',
           envelope: validEnvelope,
         })
       ).ok,

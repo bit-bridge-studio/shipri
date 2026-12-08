@@ -1,4 +1,4 @@
-const ROOM_ID_PATTERN = /^ship-[a-f0-9]{4}$/;
+const ROOM_ID_PATTERN = /^[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{5}$/;
 const ALLOWED_ICE_ENTRY_KEYS = new Set(['urls', 'username', 'credential']);
 const STUN_SCHEMES = new Set(['stun', 'stuns']);
 const TURN_SCHEMES = new Set(['turn', 'turns']);

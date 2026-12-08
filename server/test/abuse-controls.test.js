@@ -156,7 +156,7 @@ describe('abuse controls, capacity limits, CORS, and safe operational logging', 
     const created3 = waitForEvent(client3, 'room:created');
     client3.emit('room:create', { authVerifier: auth3.authVerifier });
     const room3 = await created3;
-    expect(room3.roomId).toMatch(/^ship-[a-f0-9]{4}$/);
+    expect(room3.roomId).toMatch(/^[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{5}$/);
   });
 
   test('isolates per-IP room:create budgets when trustProxy is configured', async () => {
@@ -192,7 +192,7 @@ describe('abuse controls, capacity limits, CORS, and safe operational logging', 
 
     const createdB = waitForEvent(peerFromIpB, 'room:created');
     peerFromIpB.emit('room:create', {});
-    expect((await createdB).roomId).toMatch(/^ship-[a-f0-9]{4}$/);
+    expect((await createdB).roomId).toMatch(/^[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{5}$/);
   });
 
   test('enforces MAX_ROOMS capacity cap with SERVER_BUSY and recovers after expiry purge', async () => {
@@ -233,7 +233,7 @@ describe('abuse controls, capacity limits, CORS, and safe operational logging', 
     currentTime += 6_000;
     const r3 = waitForEvent(c3, 'room:created');
     c3.emit('room:create', {});
-    expect((await r3).roomId).toMatch(/^ship-[a-f0-9]{4}$/);
+    expect((await r3).roomId).toMatch(/^[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{5}$/);
     expect(server.activeRooms.size).toBe(1);
   });
 

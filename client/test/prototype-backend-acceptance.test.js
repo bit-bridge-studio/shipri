@@ -1,3 +1,4 @@
+import { testRoomId } from './helpers/room-id.js';
 import { createHash } from 'node:crypto';
 import { readdirSync } from 'node:fs';
 import path from 'node:path';
@@ -45,7 +46,7 @@ import { createMockPeerConnectionFactory } from './helpers/mock-webrtc.js';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const PROTOTYPE_DIR = path.resolve(__dirname, '../src/prototype');
-const ROOM_ID_PATTERN = /^ship-[a-f0-9]{4}$/;
+const ROOM_ID_PATTERN = /^[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{5}$/;
 
 function sha256Base64Url(value) {
   return createHash('sha256').update(value, 'utf8').digest('base64url');
@@ -227,7 +228,7 @@ function createFullBackendSignalingCluster(options = {}) {
         return;
       }
 
-      const roomId = `ship-${(nextRoomCounter++).toString(16).padStart(4, '0')}`;
+      const roomId = testRoomId(nextRoomCounter++);
       const peerId = `peer-${nextPeerCounter++}`;
       rooms.set(roomId, {
         authVerifier: payload.authVerifier.trim(),

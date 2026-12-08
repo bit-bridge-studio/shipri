@@ -5,7 +5,7 @@ import {
 
 export const RECONNECT_BOARD_GRACE_MS = 60_000;
 
-const CANONICAL_ROOM_ID_PATTERN = /^ship-[a-f0-9]{4}$/;
+const CANONICAL_ROOM_ID_PATTERN = /^[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{5}$/;
 
 function isPlainObject(value) {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -87,7 +87,7 @@ export function createRemoteFileBoard({
   onError,
 } = {}) {
   if (!isValidRoomId(roomId)) {
-    throw new TypeError('Expected a canonical roomId matching ship-[a-f0-9]{4}.');
+    throw new TypeError('Expected a canonical roomId matching [23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{5}.');
   }
   if (
     !(masterKeyBytes instanceof Uint8Array) ||

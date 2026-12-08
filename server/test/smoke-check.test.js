@@ -491,7 +491,7 @@ describe('Backend POC staging smoke checks', () => {
       allowOrigin: 'https://poc.shipri.app',
     });
     expect(result.socket.transport).toBe('websocket');
-    expect(result.socket.roomId).toMatch(/^ship-[a-f0-9]{4}$/);
+    expect(result.socket.roomId).toMatch(/^[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{5}$/);
 
     const postSmokeHealth = await fetch(`${server.baseUrl}/health`);
     expect(await postSmokeHealth.json()).toEqual({

@@ -58,7 +58,7 @@ function createConnectedPeerPair({
   });
 
   const membership = {
-    roomId: 'ship-83a1',
+    roomId: 'K32X3',
     peerA: 'peer-a',
     peerB: 'peer-b',
   };
@@ -185,7 +185,7 @@ describe('createInitialWebRtcState and baseline prototype state compatibility', 
 
     const withWebRtc = createInitialPrototypeState({
       connectionStatus: 'connected',
-      roomId: 'ship-83a1',
+      roomId: 'K32X3',
       peerState: 'connected',
       negotiationDuty: 'offerer',
       webrtc: {
@@ -222,17 +222,17 @@ describe('equal-peer offerer/answerer handshake and trickle ICE', () => {
     });
 
     pair.socketA.simulateServerEvent('room:created', {
-      roomId: 'ship-83a1',
+      roomId: 'K32X3',
       peerId: 'peer-a',
       negotiationDuty: 'offerer',
     });
     pair.socketB.simulateServerEvent('room:joined', {
-      roomId: 'ship-83a1',
+      roomId: 'K32X3',
       peerId: 'peer-b',
       negotiationDuty: 'answerer',
     });
     pair.socketA.simulateServerEvent('peer:joined', {
-      roomId: 'ship-83a1',
+      roomId: 'K32X3',
       peerId: 'peer-b',
     });
 
@@ -257,7 +257,7 @@ describe('equal-peer offerer/answerer handshake and trickle ICE', () => {
     );
     expect(forwardedByA).toHaveLength(1);
     expect(forwardedByA[0].args[0]).toMatchObject({
-      roomId: 'ship-83a1',
+      roomId: 'K32X3',
       signalData: {
         type: 'offer',
         generation: 1,
@@ -269,7 +269,7 @@ describe('equal-peer offerer/answerer handshake and trickle ICE', () => {
     );
     expect(forwardedByB).toHaveLength(1);
     expect(forwardedByB[0].args[0]).toMatchObject({
-      roomId: 'ship-83a1',
+      roomId: 'K32X3',
       signalData: {
         type: 'answer',
         generation: 1,
@@ -370,12 +370,12 @@ describe('equal-peer offerer/answerer handshake and trickle ICE', () => {
     });
 
     pair.socketA.simulateServerEvent('room:created', {
-      roomId: 'ship-83a1',
+      roomId: 'K32X3',
       peerId: 'peer-a',
       negotiationDuty: 'offerer',
     });
     pair.socketB.simulateServerEvent('room:joined', {
-      roomId: 'ship-83a1',
+      roomId: 'K32X3',
       peerId: 'peer-b',
       negotiationDuty: 'answerer',
     });
@@ -395,12 +395,12 @@ describe('equal-peer offerer/answerer handshake and trickle ICE', () => {
     };
 
     pair.socketB.simulateServerEvent('signal:receive', {
-      roomId: 'ship-83a1',
+      roomId: 'K32X3',
       peerId: 'peer-a',
       signalData: { candidate: earlyCand1, generation: 1 },
     });
     pair.socketB.simulateServerEvent('signal:receive', {
-      roomId: 'ship-83a1',
+      roomId: 'K32X3',
       peerId: 'peer-a',
       signalData: { candidate: earlyCand2, generation: 1 },
     });
@@ -414,7 +414,7 @@ describe('equal-peer offerer/answerer handshake and trickle ICE', () => {
 
     // Now Offerer joins/starts and emits offer; relay offer manually to Answerer.
     pair.socketA.simulateServerEvent('peer:joined', {
-      roomId: 'ship-83a1',
+      roomId: 'K32X3',
       peerId: 'peer-b',
     });
     await flushMicrotasks();
@@ -426,7 +426,7 @@ describe('equal-peer offerer/answerer handshake and trickle ICE', () => {
     expect(offerMsg).toBeDefined();
 
     pair.socketB.simulateServerEvent('signal:receive', {
-      roomId: 'ship-83a1',
+      roomId: 'K32X3',
       peerId: 'peer-a',
       signalData: offerMsg.args[0].signalData,
     });
@@ -442,7 +442,7 @@ describe('equal-peer offerer/answerer handshake and trickle ICE', () => {
       sdpMLineIndex: 0,
     };
     pair.socketB.simulateServerEvent('signal:receive', {
-      roomId: 'ship-83a1',
+      roomId: 'K32X3',
       peerId: 'peer-a',
       signalData: { candidate: earlyCand3, generation: 1 },
     });
@@ -477,7 +477,7 @@ describe('equal-peer offerer/answerer handshake and trickle ICE', () => {
       sdpMLineIndex: 0,
     };
     pair.socketA.simulateServerEvent('signal:receive', {
-      roomId: 'ship-83a1',
+      roomId: 'K32X3',
       peerId: 'peer-b',
       signalData: { candidate: answererEarlyCand, generation: 1 },
     });
@@ -492,7 +492,7 @@ describe('equal-peer offerer/answerer handshake and trickle ICE', () => {
     });
 
     pair.socketA.simulateServerEvent('signal:receive', {
-      roomId: 'ship-83a1',
+      roomId: 'K32X3',
       peerId: 'peer-b',
       signalData: answerMsg.args[0].signalData,
     });
@@ -532,16 +532,16 @@ describe('five-second ICE gathering bound and delayed candidates', () => {
     });
 
     socket.simulateServerEvent('room:created', {
-      roomId: 'ship-83a1',
+      roomId: 'K32X3',
       peerId: 'peer-a',
       negotiationDuty: 'offerer',
     });
     socket.simulateServerEvent('ice:credentials', {
-      roomId: 'ship-83a1',
+      roomId: 'K32X3',
       iceServers: [{ urls: ['stun:stun.l.google.com:19302'] }],
     });
     socket.simulateServerEvent('peer:joined', {
-      roomId: 'ship-83a1',
+      roomId: 'K32X3',
       peerId: 'peer-b',
     });
 
@@ -612,16 +612,16 @@ describe('peer departure during negotiation, stale event filtering, and replacem
     });
 
     socket.simulateServerEvent('room:created', {
-      roomId: 'ship-83a1',
+      roomId: 'K32X3',
       peerId: 'peer-a',
       negotiationDuty: 'offerer',
     });
     socket.simulateServerEvent('ice:credentials', {
-      roomId: 'ship-83a1',
+      roomId: 'K32X3',
       iceServers: [{ urls: ['stun:stun.l.google.com:19302'] }],
     });
     socket.simulateServerEvent('peer:joined', {
-      roomId: 'ship-83a1',
+      roomId: 'K32X3',
       peerId: 'peer-b',
     });
 
@@ -635,7 +635,7 @@ describe('peer departure during negotiation, stale event filtering, and replacem
 
     // Remote peer leaves while createOffer is still pending!
     socket.simulateServerEvent('peer:left', {
-      roomId: 'ship-83a1',
+      roomId: 'K32X3',
       peerId: 'peer-b',
       reason: 'disconnect',
     });
@@ -665,12 +665,12 @@ describe('peer departure during negotiation, stale event filtering, and replacem
 
     // Late SDP or ICE events from departed peer-b or stale generation are ignored.
     socket.simulateServerEvent('signal:receive', {
-      roomId: 'ship-83a1',
+      roomId: 'K32X3',
       peerId: 'peer-b',
       signalData: { type: 'answer', sdp: 'v=0\r\n', generation: 1 },
     });
     socket.simulateServerEvent('signal:receive', {
-      roomId: 'ship-83a1',
+      roomId: 'K32X3',
       peerId: 'peer-b',
       signalData: {
         candidate: { candidate: 'candidate:1 1 UDP 1 198.51.100.1 1234 typ host' },
@@ -698,16 +698,16 @@ describe('peer departure during negotiation, stale event filtering, and replacem
 
     // Joiner enters room as answerer and completes initial negotiation with peer-a (generation 1).
     socket.simulateServerEvent('room:joined', {
-      roomId: 'ship-83a1',
+      roomId: 'K32X3',
       peerId: 'peer-b',
       negotiationDuty: 'answerer',
     });
     socket.simulateServerEvent('ice:credentials', {
-      roomId: 'ship-83a1',
+      roomId: 'K32X3',
       iceServers: [{ urls: ['stun:stun.l.google.com:19302'] }],
     });
     socket.simulateServerEvent('signal:receive', {
-      roomId: 'ship-83a1',
+      roomId: 'K32X3',
       peerId: 'peer-a',
       signalData: { type: 'offer', sdp: 'v=0\r\no=peer-a', generation: 1 },
     });
@@ -724,7 +724,7 @@ describe('peer departure during negotiation, stale event filtering, and replacem
 
     // Creator (peer-a) leaves -> joiner (peer-b) stays in room as offerer and closes stale PC.
     socket.simulateServerEvent('peer:left', {
-      roomId: 'ship-83a1',
+      roomId: 'K32X3',
       peerId: 'peer-a',
       reason: 'leave',
     });
@@ -735,7 +735,7 @@ describe('peer departure during negotiation, stale event filtering, and replacem
 
     // Replacement peer (peer-c) joins -> promoted joiner (peer-b) starts fresh offerer negotiation!
     socket.simulateServerEvent('peer:joined', {
-      roomId: 'ship-83a1',
+      roomId: 'K32X3',
       peerId: 'peer-c',
     });
 
@@ -766,7 +766,7 @@ describe('peer departure during negotiation, stale event filtering, and replacem
     // Stale events are ignored:
     // 1. Departed peerId with old generation
     socket.simulateServerEvent('signal:receive', {
-      roomId: 'ship-83a1',
+      roomId: 'K32X3',
       peerId: 'peer-a',
       signalData: {
         candidate: { candidate: 'candidate:1 1 UDP 1 198.51.100.5 9999 typ host' },
@@ -775,7 +775,7 @@ describe('peer departure during negotiation, stale event filtering, and replacem
     });
     // 2. Departed peerId even if carrying replacement generation
     socket.simulateServerEvent('signal:receive', {
-      roomId: 'ship-83a1',
+      roomId: 'K32X3',
       peerId: 'peer-a',
       signalData: {
         type: 'answer',
@@ -785,7 +785,7 @@ describe('peer departure during negotiation, stale event filtering, and replacem
     });
     // 3. Current peerId carrying old generation
     socket.simulateServerEvent('signal:receive', {
-      roomId: 'ship-83a1',
+      roomId: 'K32X3',
       peerId: 'peer-c',
       signalData: {
         type: 'answer',
@@ -795,7 +795,7 @@ describe('peer departure during negotiation, stale event filtering, and replacem
     });
     // 4. Wrong roomId
     socket.simulateServerEvent('signal:receive', {
-      roomId: 'ship-ffff',
+      roomId: 'K3ZZZ',
       peerId: 'peer-c',
       signalData: {
         type: 'answer',
@@ -810,7 +810,7 @@ describe('peer departure during negotiation, stale event filtering, and replacem
 
     // Valid answer and candidate from peer-c for replacement generation are accepted.
     socket.simulateServerEvent('signal:receive', {
-      roomId: 'ship-83a1',
+      roomId: 'K32X3',
       peerId: 'peer-c',
       signalData: {
         type: 'answer',
@@ -819,7 +819,7 @@ describe('peer departure during negotiation, stale event filtering, and replacem
       },
     });
     socket.simulateServerEvent('signal:receive', {
-      roomId: 'ship-83a1',
+      roomId: 'K32X3',
       peerId: 'peer-c',
       signalData: {
         candidate: {
@@ -840,7 +840,7 @@ describe('peer departure during negotiation, stale event filtering, and replacem
 
     // Local room:leave closes active replacement peer connection and resets harness state.
     socket.clearEmitted();
-    client.leaveRoom('ship-83a1');
+    client.leaveRoom('K32X3');
     expect(replacementPc.closed).toBe(true);
     expect(harness.getState()).toEqual(createInitialWebRtcState());
 
@@ -862,14 +862,14 @@ describe('peer departure during negotiation, stale event filtering, and replacem
     });
 
     socket.simulateServerEvent('room:joined', {
-      roomId: 'ship-83a1',
+      roomId: 'K32X3',
       peerId: 'peer-b',
       negotiationDuty: 'answerer',
     });
 
     // Offer arrives before ice:credentials.
     socket.simulateServerEvent('signal:receive', {
-      roomId: 'ship-83a1',
+      roomId: 'K32X3',
       peerId: 'peer-a',
       signalData: {
         type: 'offer',
@@ -881,7 +881,7 @@ describe('peer departure during negotiation, stale event filtering, and replacem
 
     // Valid ice:credentials unblocks pending offer and forwards SDP answer.
     socket.simulateServerEvent('ice:credentials', {
-      roomId: 'ship-83a1',
+      roomId: 'K32X3',
       iceServers: [{ urls: ['stun:stun.l.google.com:19302'] }],
     });
     await flushMicrotasks();
@@ -912,16 +912,16 @@ describe('peer departure during negotiation, stale event filtering, and replacem
     });
 
     socket.simulateServerEvent('room:created', {
-      roomId: 'ship-94b2',
+      roomId: 'K377L',
       peerId: 'peer-x',
       negotiationDuty: 'offerer',
     });
     socket.simulateServerEvent('ice:credentials', {
-      roomId: 'ship-94b2',
+      roomId: 'K377L',
       iceServers: [{ urls: ['stun:stun.l.google.com:19302'] }],
     });
     socket.simulateServerEvent('peer:joined', {
-      roomId: 'ship-94b2',
+      roomId: 'K377L',
       peerId: 'peer-y',
     });
 
@@ -946,7 +946,7 @@ describe('peer departure during negotiation, stale event filtering, and replacem
   test('bindSignalingClient and applyWebRtcState integrate cleanly without double-incrementing generation', () => {
     let state = createInitialPrototypeState({ connectionStatus: 'connected' });
     state = applyRoomCreated(state, {
-      roomId: 'ship-83a1',
+      roomId: 'K32X3',
       peerId: 'peer-a',
       negotiationDuty: 'offerer',
     });
@@ -958,7 +958,7 @@ describe('peer departure during negotiation, stale event filtering, and replacem
       signalingState: 'have-local-offer',
     });
     const afterPeerLeft = applyPeerLeft(state, {
-      roomId: 'ship-83a1',
+      roomId: 'K32X3',
       peerId: 'peer-b',
       reason: 'leave',
     });
@@ -1008,7 +1008,7 @@ describe('App static markup for WebRTC signaling harness diagnostics', () => {
       React.createElement(App, {
         initialState: {
           connectionStatus: 'connected',
-          roomId: 'ship-83a1',
+          roomId: 'K32X3',
           peerState: 'connected',
           entryRole: 'creator',
           negotiationDuty: 'offerer',
@@ -1056,7 +1056,7 @@ describe('App static markup for WebRTC signaling harness diagnostics', () => {
       React.createElement(App, {
         initialState: {
           connectionStatus: 'connected',
-          roomId: 'ship-83a1',
+          roomId: 'K32X3',
           peerState: 'connected',
           entryRole: 'joiner',
           negotiationDuty: 'answerer',

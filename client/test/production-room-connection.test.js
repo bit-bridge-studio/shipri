@@ -1,3 +1,4 @@
+import { testRoomId } from './helpers/room-id.js';
 import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import { encryptBinaryChunkFrame, decryptBinaryChunkFrame } from '../src/crypto/binary-framing.js';
@@ -88,7 +89,7 @@ function createFullAuthSignalingHarness() {
       const payload = args[0];
 
       if (event === 'room:create') {
-        const roomId = `ship-${(roomSeq++).toString(16).padStart(4, '0')}`;
+        const roomId = testRoomId(roomSeq++);
         const peerId = `peer-${peerSeq++}`;
         rooms.set(roomId, {
           authVerifier: payload.authVerifier,
@@ -222,7 +223,7 @@ describe('production equal-peer WebRTC connection (ticket [48])', () => {
     await flushAll();
 
     const shareUrl = connA.getShareUrl();
-    expect(shareUrl).toMatch(/^https:\/\/shipri\.app\/room\/ship-[a-f0-9]{4}#key=[A-Za-z0-9_-]{43}$/);
+    expect(shareUrl).toMatch(/^https:\/\/shipri\.app\/room\/[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{5}#key=[A-Za-z0-9_-]{43}$/);
     const parsedShare = new URL(shareUrl);
     const roomId = connA.getState().roomId;
     expect(storageA.size()).toBe(1);

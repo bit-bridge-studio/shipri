@@ -103,13 +103,13 @@ afterEach(async () => {
 
 describe('ICE payload validation and development STUN resolver', () => {
   test('validateIceGetPayload accepts canonical roomId object', () => {
-    expect(validateIceGetPayload({ roomId: 'ship-83a1' })).toEqual({
+    expect(validateIceGetPayload({ roomId: 'K32X3' })).toEqual({
       ok: true,
-      roomId: 'ship-83a1',
+      roomId: 'K32X3',
     });
   });
 
-  test.each([[null], [undefined], ['ship-83a1'], [[]], [123]])(
+  test.each([[null], [undefined], ['K32X3'], [[]], [123]])(
     'validateIceGetPayload rejects non-object payload %j with INVALID_PAYLOAD and no roomId',
     (payload) => {
       const result = validateIceGetPayload(payload);
@@ -120,18 +120,18 @@ describe('ICE payload validation and development STUN resolver', () => {
   );
 
   test('validateIceGetPayload rejects unsupported fields with INVALID_PAYLOAD and preserves valid roomId only', () => {
-    const legacyFieldResult = validateIceGetPayload({ room_id: 'ship-83a1' });
+    const legacyFieldResult = validateIceGetPayload({ room_id: 'K32X3' });
     expect(legacyFieldResult.ok).toBe(false);
     expect(legacyFieldResult.error.code).toBe('INVALID_PAYLOAD');
     expect('roomId' in legacyFieldResult.error).toBe(false);
 
     const extraFieldResult = validateIceGetPayload({
-      roomId: 'ship-83a1',
+      roomId: 'K32X3',
       extra: true,
     });
     expect(extraFieldResult.ok).toBe(false);
     expect(extraFieldResult.error).toEqual({
-      roomId: 'ship-83a1',
+      roomId: 'K32X3',
       code: 'INVALID_PAYLOAD',
       message: expect.any(String),
     });
@@ -322,7 +322,7 @@ describe('Socket.IO ice:get development ICE response', () => {
     const roomB = await createTwoPeerRoom(server);
     const outsider = await connectClient(server.baseUrl);
     const unusedRoomId =
-      roomA.created.roomId === 'ship-0000' ? 'ship-0001' : 'ship-0000';
+      roomA.created.roomId === 'K2222' ? 'K2223' : 'K2222';
 
     const initialSnapshot = snapshotServerState(server);
 
@@ -365,7 +365,7 @@ describe('Socket.IO ice:get development ICE response', () => {
     for (const payload of [
       null,
       undefined,
-      'ship-83a1',
+      'K32X3',
       [],
       123,
       { room_id: roomA.created.roomId },
@@ -475,7 +475,7 @@ describe('Socket.IO ice:get development ICE response', () => {
       'room:created',
     );
     const unusedRoomId =
-      created.roomId === 'ship-0000' ? 'ship-0001' : 'ship-0000';
+      created.roomId === 'K2222' ? 'K2223' : 'K2222';
 
     const extraOverInvalidRoomId = await emitAndWait(
       outsider,

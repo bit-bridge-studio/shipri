@@ -747,7 +747,7 @@ describe('Nearby local-network room discovery signaling (#136)', () => {
     // Per-IP nearby:join rate limit (max = 2 within 10s)
     const attempt1Err = waitForEvent(joinAttacker, 'room:error');
     joinAttacker.emit('nearby:join', {
-      roomId: 'ship-ffff',
+      roomId: 'K3ZZZ',
       joinerPublicKeyJwk: makeFakeP256Jwk(0x75),
     });
     expect(await attempt1Err).toMatchObject({ code: 'ROOM_NOT_FOUND' });

@@ -5,7 +5,7 @@ import {
   validatePlaintextFileMetadata,
 } from '../crypto/board-metadata.js';
 
-const CANONICAL_ROOM_ID_PATTERN = /^ship-[a-f0-9]{4}$/;
+const CANONICAL_ROOM_ID_PATTERN = /^[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{5}$/;
 
 function isValidRoomId(roomId) {
   return typeof roomId === 'string' && CANONICAL_ROOM_ID_PATTERN.test(roomId);
@@ -54,7 +54,7 @@ export function createLocalFileBoard({
   onChange,
 } = {}) {
   if (!isValidRoomId(roomId)) {
-    throw new TypeError('Expected a canonical roomId matching ship-[a-f0-9]{4}.');
+    throw new TypeError('Expected a canonical roomId matching [23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{5}.');
   }
   if (
     !(masterKeyBytes instanceof Uint8Array) ||

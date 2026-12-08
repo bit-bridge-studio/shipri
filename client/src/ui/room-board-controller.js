@@ -26,8 +26,8 @@ import {
 } from '../webrtc/peer-connection.js';
 import { buildQrSvgPath, encodeQrMatrix } from './qr-code.js';
 
-const CANONICAL_ROOM_ID_PATTERN = /^ship-[a-f0-9]{4}$/;
-const PATH_ROOM_PATTERN = /^\/room\/(ship-[a-f0-9]{4})\/?$/;
+const CANONICAL_ROOM_ID_PATTERN = /^[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{5}$/;
+const PATH_ROOM_PATTERN = /^\/room\/([23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{5})\/?$/i;
 
 const ERROR_COPY = Object.freeze({
   ROOM_NOT_FOUND: {
@@ -52,7 +52,7 @@ const ERROR_COPY = Object.freeze({
   },
   INVALID_ROOM_ID: {
     title: 'Invalid room identifier',
-    message: 'Enter a valid room ID (ship-xxxx) or paste the full invite URL.',
+    message: 'Enter a valid five-character room code or paste the full invite URL.',
   },
   RATE_LIMITED: {
     title: 'Too many requests',
@@ -145,8 +145,8 @@ export function formatErrorCopy(errorObj) {
 }
 
 /**
- * Parses either a canonical room ID (ship-xxxx) or a full share link
- * containing /room/ship-xxxx#key=... without leaking key material to logs.
+ * Parses either a canonical room ID (K7M9P) or a full share link
+ * containing /room/K7M9P#key=... without leaking key material to logs.
  */
 export function parseRoomEntryInput(rawInput, locationObj) {
   const trimmed = typeof rawInput === 'string' ? rawInput.trim() : '';
@@ -158,8 +158,9 @@ export function parseRoomEntryInput(rawInput, locationObj) {
     };
   }
 
-  if (CANONICAL_ROOM_ID_PATTERN.test(trimmed)) {
-    return { ok: true, roomId: trimmed, masterKeyBase64Url: null };
+  const normalized = trimmed.toUpperCase();
+  if (CANONICAL_ROOM_ID_PATTERN.test(normalized)) {
+    return { ok: true, roomId: normalized, masterKeyBase64Url: null };
   }
 
   try {
@@ -186,7 +187,7 @@ export function parseRoomEntryInput(rawInput, locationObj) {
 
     return {
       ok: true,
-      roomId: match[1],
+      roomId: match[1].toUpperCase(),
       masterKeyBase64Url,
     };
   } catch {
@@ -299,7 +300,7 @@ export function createRoomBoardController({
       return null;
     }
     const match = PATH_ROOM_PATTERN.exec(locationObj.pathname);
-    return match ? match[1] : null;
+    return match ? match[1].toUpperCase() : null;
   }
 
   function computeStatusAnnouncement(connState) {
