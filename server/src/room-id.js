@@ -1,4 +1,5 @@
 import { randomBytes } from 'node:crypto';
+import { sanitizePublicKeyJwk } from './nearby.js';
 import {
   decodeAuthVerifier,
   isValidAuthToken,
@@ -238,5 +239,118 @@ export function validateSignalForwardPayload(payload) {
     ok: true,
     roomId: payload.roomId,
     signalData: payload.signalData,
+  };
+}
+
+/**
+ * Validates the `nearby:visibility` payload according to protocol error precedence.
+ */
+export function validateNearbyVisibilityPayload(payload) {
+  const envelope = validatePayloadEnvelope(
+    payload,
+    ['roomId', 'discoverable', 'creatorPublicKeyJwk'],
+    'Invalid nearby:visibility payload.',
+  );
+  if (!envelope.ok) {
+    return envelope;
+  }
+
+  if (typeof payload.discoverable !== 'boolean') {
+    return {
+      ok: false,
+      error: createRoomError(
+        'INVALID_PAYLOAD',
+        'Invalid nearby:visibility payload.',
+        payload.roomId,
+      ),
+    };
+  }
+
+  let creatorPublicKeyJwk = null;
+  if (payload.discoverable) {
+    creatorPublicKeyJwk = sanitizePublicKeyJwk(payload.creatorPublicKeyJwk);
+    if (!creatorPublicKeyJwk) {
+      return {
+        ok: false,
+        error: createRoomError(
+          'INVALID_PAYLOAD',
+          'Invalid nearby:visibility payload.',
+          payload.roomId,
+        ),
+      };
+    }
+  } else if (payload.creatorPublicKeyJwk !== undefined) {
+    return {
+      ok: false,
+      error: createRoomError(
+        'INVALID_PAYLOAD',
+        'Invalid nearby:visibility payload.',
+        payload.roomId,
+      ),
+    };
+  }
+
+  if (!isValidRoomId(payload.roomId)) {
+    return {
+      ok: false,
+      error: createRoomError('INVALID_ROOM_ID', 'Invalid room ID format.'),
+    };
+  }
+
+  return {
+    ok: true,
+    roomId: payload.roomId,
+    discoverable: payload.discoverable,
+    creatorPublicKeyJwk,
+  };
+}
+
+/**
+ * Validates the optional `nearby:list` payload.
+ */
+export function validateNearbyListPayload(payload) {
+  if (payload === undefined) {
+    return { ok: true };
+  }
+
+  return validatePayloadEnvelope(payload, [], 'Invalid nearby:list payload.');
+}
+
+/**
+ * Validates the `nearby:join` payload according to protocol error precedence.
+ */
+export function validateNearbyJoinPayload(payload) {
+  const envelope = validatePayloadEnvelope(
+    payload,
+    ['roomId', 'joinerPublicKeyJwk'],
+    'Invalid nearby:join payload.',
+  );
+  if (!envelope.ok) {
+    return envelope;
+  }
+
+  const joinerPublicKeyJwk = sanitizePublicKeyJwk(payload.joinerPublicKeyJwk);
+  if (!joinerPublicKeyJwk) {
+    return {
+      ok: false,
+      error: createRoomError(
+        'INVALID_PAYLOAD',
+        'Invalid nearby:join payload.',
+        payload.roomId,
+      ),
+    };
+  }
+
+  if (!isValidRoomId(payload.roomId)) {
+    return {
+      ok: false,
+      error: createRoomError('INVALID_ROOM_ID', 'Invalid room ID format.'),
+    };
+  }
+
+  return {
+    ok: true,
+    roomId: payload.roomId,
+    joinerPublicKeyJwk,
   };
 }
