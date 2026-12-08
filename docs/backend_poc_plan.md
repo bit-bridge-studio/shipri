@@ -298,7 +298,7 @@ Frontend prototype foundation work in `frontend_prototype_plan.md` connects dire
 * The frontend prototype can use the POC without mocks or undocumented backend assumptions.
 * No POC limitation is represented as production-ready behavior.
 
-**Status:** Pending live `https://poc.shipri.app` staging smoke check (pre-gate local, Compose, VPS container build, and TLS reverse-proxy `smoke:staging` evidence recorded in Section `6` below).
+**Status:** Completed (`2026-12-07`) - live HTTPS/WSS `/health`, `/ready`, and `smoke:staging` checks passed over production TLS proxy with `transport=websocket` and immediate room cleanup, alongside pre-gate local, Compose, and TLS reverse-proxy evidence recorded in Section `6` below.
 
 ---
 
@@ -313,7 +313,7 @@ At the end of each POC stage, run:
 
 ---
 
-## 6. Backend POC Pre-Gate Verification Evidence (BP-6 Pending Live Staging Smoke)
+## 6. Backend POC Verification Evidence (BP-6 Completed 2026-12-07)
 
 Recorded on `2026-11-18` after completing Backend POC implementation (`BP-0` through `BP-5`) and pre-gate local, TLS reverse-proxy, and configuration verification:
 
