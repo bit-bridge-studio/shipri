@@ -50,7 +50,7 @@ function createMockFile({
 describe('local file advertisements (ticket [49])', () => {
   it('adds multiple local files, encrypts FILE_ADVERTISE messages, suppresses duplicates, and isolates File references to owner RAM', async () => {
     const { masterKeyBytes } = generateMasterKey();
-    const roomId = 'ship-83a1';
+    const roomId = 'KA5C3';
     const published = [];
 
     const board = createLocalFileBoard({
@@ -102,7 +102,7 @@ describe('local file advertisements (ticket [49])', () => {
 
   it('removes advertisements via FILE_REMOVE while preserving File handles for active transfers until those transfers finish', async () => {
     const { masterKeyBytes } = generateMasterKey();
-    const roomId = 'ship-83a1';
+    const roomId = 'KA5C3';
     const published = [];
 
     const board = createLocalFileBoard({
@@ -144,7 +144,7 @@ describe('local file advertisements (ticket [49])', () => {
   it('detects unavailable or externally modified local files cleanly and wipes all references on cleanup', async () => {
     const { masterKeyBytes } = generateMasterKey();
     const board = createLocalFileBoard({
-      roomId: 'ship-83a1',
+      roomId: 'KA5C3',
       masterKeyBytes,
       publishControlMessage: vi.fn(),
     });
@@ -194,7 +194,7 @@ describe('local file advertisements (ticket [49])', () => {
     const { masterKeyBytes } = generateMasterKey();
     const published = [];
     const board = createLocalFileBoard({
-      roomId: 'ship-83a1',
+      roomId: 'KA5C3',
       masterKeyBytes,
       publishControlMessage: (msg) => {
         published.push(msg);

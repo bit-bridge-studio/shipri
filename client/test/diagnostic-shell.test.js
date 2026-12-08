@@ -38,12 +38,12 @@ describe('createInitialPrototypeState', () => {
   test('validates and sanitizes optional initial state overrides', () => {
     const state = createInitialPrototypeState({
       connectionStatus: 'connected',
-      roomId: 'ship-83a1',
+      roomId: 'KA5C3',
       peerState: 'connected',
       negotiationDuty: 'offerer',
       lastError: {
         code: 'ROOM_FULL',
-        roomId: 'ship-83a1',
+        roomId: 'KA5C3',
         message:
           'Failed with https://user:secretPass@poc.shipri.app/#key=secretMasterKey authToken=tok999',
       },
@@ -53,7 +53,7 @@ describe('createInitialPrototypeState', () => {
           event: 'signal:forward',
           timestamp: '2026-11-18T15:00:00.000Z',
           payload: {
-            roomId: 'ship-83a1',
+            roomId: 'KA5C3',
             signalData: {
               type: 'offer',
               sdp: 'v=0\r\no=- 1 2 IN IP4 10.0.0.8\r\na=ice-pwd:overrideSecretPwd\r\n',
@@ -64,12 +64,12 @@ describe('createInitialPrototypeState', () => {
     });
 
     expect(state.connectionStatus).toBe('connected');
-    expect(state.roomId).toBe('ship-83a1');
+    expect(state.roomId).toBe('KA5C3');
     expect(state.peerState).toBe('connected');
     expect(state.negotiationDuty).toBe('offerer');
     expect(state.lastError).toMatchObject({
       code: 'ROOM_FULL',
-      roomId: 'ship-83a1',
+      roomId: 'KA5C3',
     });
     expect(state.lastError.message).not.toContain('secretPass');
     expect(state.lastError.message).not.toContain('secretMasterKey');
@@ -82,7 +82,7 @@ describe('createInitialPrototypeState', () => {
 
     const sanitizedInvalid = createInitialPrototypeState({
       connectionStatus: 'unexpected-status',
-      roomId: 'https://shipri.app/room/ship-83a1#key=leakKey',
+      roomId: 'https://shipri.app/room/KA5C3#key=leakKey',
       peerState: 'bogus',
       negotiationDuty: 'sender',
     });
@@ -122,12 +122,12 @@ describe('diagnostic prototype App rendering', () => {
   test('renders populated diagnostic fields, chronological event log order, and redacts secrets from UI markup', () => {
     let state = createInitialPrototypeState({
       connectionStatus: 'connected',
-      roomId: 'ship-83a1',
+      roomId: 'KA5C3',
       peerState: 'connected',
       negotiationDuty: 'answerer',
       lastError: {
         code: 'PEER_UNAVAILABLE',
-        roomId: 'ship-83a1',
+        roomId: 'KA5C3',
         message: 'Peer left before https://shipri.app/#key=secretErrorFrag',
       },
     });
@@ -137,7 +137,7 @@ describe('diagnostic prototype App rendering', () => {
       event: 'room:joined',
       timestamp: '2026-11-18T15:00:01.000Z',
       payload: {
-        roomId: 'ship-83a1',
+        roomId: 'KA5C3',
         peerId: 'peer-2',
         negotiationDuty: 'answerer',
       },
@@ -147,7 +147,7 @@ describe('diagnostic prototype App rendering', () => {
       event: 'ice:credentials',
       timestamp: '2026-11-18T15:00:02.000Z',
       payload: {
-        roomId: 'ship-83a1',
+        roomId: 'KA5C3',
         iceServers: [
           {
             urls: ['turns:turn.shipri.app:443'],
@@ -163,7 +163,7 @@ describe('diagnostic prototype App rendering', () => {
       event: 'signal:forward',
       timestamp: '2026-11-18T15:00:03.000Z',
       payload: {
-        roomId: 'ship-83a1',
+        roomId: 'KA5C3',
         signalData: {
           type: 'answer',
           sdp: 'v=0\r\no=- 1 2 IN IP4 192.168.10.22\r\na=ice-pwd:uiLeakPwd\r\n',
@@ -179,7 +179,7 @@ describe('diagnostic prototype App rendering', () => {
     expect(markup).toContain('Shipri');
     expect(markup).toContain('Signaling server connected');
     expect(markup).toContain('connected');
-    expect(markup).toContain('ship-83a1');
+    expect(markup).toContain('KA5C3');
     expect(markup).toContain('answerer');
     expect(markup).toContain('PEER_UNAVAILABLE');
     expect(markup).not.toContain('No signaling events recorded yet.');
@@ -247,7 +247,7 @@ describe('appendSanitizedLogEntry and sanitizeLogEntry', () => {
       event: 'room:created',
       timestamp: '2026-11-18T15:00:02.000Z',
       payload: {
-        roomId: 'ship-83a1',
+        roomId: 'KA5C3',
         peerId: 'peer-a',
         negotiationDuty: 'offerer',
       },
@@ -280,7 +280,7 @@ describe('appendSanitizedLogEntry and sanitizeLogEntry', () => {
       event: 'signal:forward',
       timestamp: '2026-11-18T15:01:00.000Z',
       payload: {
-        roomId: 'ship-83a1',
+        roomId: 'KA5C3',
         signalData: {
           type: 'offer',
           sdp: [
@@ -300,7 +300,7 @@ describe('appendSanitizedLogEntry and sanitizeLogEntry', () => {
       event: 'signal:receive',
       timestamp: '2026-11-18T15:01:01.000Z',
       payload: {
-        roomId: 'ship-83a1',
+        roomId: 'KA5C3',
         peerId: 'peer-2',
         signalData: {
           candidate: {
@@ -317,7 +317,7 @@ describe('appendSanitizedLogEntry and sanitizeLogEntry', () => {
       event: 'ice:credentials',
       timestamp: '2026-11-18T15:01:02.000Z',
       payload: {
-        roomId: 'ship-83a1',
+        roomId: 'KA5C3',
         iceServers: [
           { urls: 'stun:stun.l.google.com:19302' },
           {
@@ -335,7 +335,7 @@ describe('appendSanitizedLogEntry and sanitizeLogEntry', () => {
       event: 'diagnostic:note',
       timestamp: '2026-11-18T15:01:03.000Z',
       summary:
-        'Share https://shipri.app/room/ship-83a1#key=masterFragmentKey99 Authorization: Bearer eyJhbGciOiJIUzI1NiJ9.eyJyb29tIjoic2hpcC04M2ExIn0.sigSecret v=0\r\na=ice-pwd:rawSummaryPwd',
+        'Share https://shipri.app/room/KA5C3#key=masterFragmentKey99 Authorization: Bearer eyJhbGciOiJIUzI1NiJ9.eyJyb29tIjoic2hpcC04M2ExIn0.sigSecret v=0\r\na=ice-pwd:rawSummaryPwd',
       sdp: 'v=0\r\na=ice-pwd:extraFieldSecret',
       credential: 'extraCredentialSecret',
     });
@@ -345,7 +345,7 @@ describe('appendSanitizedLogEntry and sanitizeLogEntry', () => {
       event: 'board:sync',
       timestamp: '2026-11-18T15:01:04.000Z',
       payload: {
-        roomId: 'ship-83a1',
+        roomId: 'KA5C3',
         fileName: 'confidential-report.pdf',
         fileSize: 819200,
         fileType: 'application/pdf',
@@ -417,12 +417,12 @@ describe('clearEventLog', () => {
   test('clears eventLog to empty array while preserving connection, room, peer, duty, and error fields', () => {
     let state = createInitialPrototypeState({
       connectionStatus: 'connected',
-      roomId: 'ship-83a1',
+      roomId: 'KA5C3',
       peerState: 'connected',
       negotiationDuty: 'offerer',
       lastError: {
         code: 'ROOM_FULL',
-        roomId: 'ship-83a1',
+        roomId: 'KA5C3',
         message: 'Room is full.',
       },
     });
@@ -430,7 +430,7 @@ describe('clearEventLog', () => {
       direction: 'inbound',
       event: 'peer:joined',
       timestamp: '2026-11-18T15:02:00.000Z',
-      payload: { roomId: 'ship-83a1', peerId: 'peer-b' },
+      payload: { roomId: 'KA5C3', peerId: 'peer-b' },
     });
 
     expect(state.eventLog).toHaveLength(1);
@@ -438,12 +438,12 @@ describe('clearEventLog', () => {
     const cleared = clearEventLog(state);
     expect(cleared).toEqual({
       connectionStatus: 'connected',
-      roomId: 'ship-83a1',
+      roomId: 'KA5C3',
       peerState: 'connected',
       negotiationDuty: 'offerer',
       lastError: {
         code: 'ROOM_FULL',
-        roomId: 'ship-83a1',
+        roomId: 'KA5C3',
         message: 'Room is full.',
       },
       eventLog: [],
@@ -455,7 +455,7 @@ describe('clearEventLog', () => {
 describe('applyConnectionStatus and signalingClient integration', () => {
   test('applyConnectionStatus updates connectionStatus and sanitizes lastError without dropping room state', () => {
     const initial = createInitialPrototypeState({
-      roomId: 'ship-83a1',
+      roomId: 'KA5C3',
       peerState: 'waiting_for_peer',
       negotiationDuty: 'offerer',
     });
@@ -472,7 +472,7 @@ describe('applyConnectionStatus and signalingClient integration', () => {
     });
 
     expect(errored.connectionStatus).toBe('error');
-    expect(errored.roomId).toBe('ship-83a1');
+    expect(errored.roomId).toBe('KA5C3');
     expect(errored.peerState).toBe('waiting_for_peer');
     expect(errored.negotiationDuty).toBe('offerer');
     expect(errored.lastError.code).toBe('CONNECT_ERROR');
@@ -486,7 +486,7 @@ describe('applyConnectionStatus and signalingClient integration', () => {
     });
     expect(recovered.connectionStatus).toBe('connected');
     expect(recovered.lastError).toBeNull();
-    expect(recovered.roomId).toBe('ship-83a1');
+    expect(recovered.roomId).toBe('KA5C3');
   });
 
   test('bindSignalingClient streams status updates and sanitized events without leaking secrets and cleans up on unbind', () => {
@@ -512,13 +512,13 @@ describe('applyConnectionStatus and signalingClient integration', () => {
     expect(state.connectionStatus).toBe('connected');
     expect(state.eventLog.map((entry) => entry.event)).toEqual(['connect']);
 
-    client.forwardSignal('ship-83a1', {
+    client.forwardSignal('KA5C3', {
       type: 'offer',
       sdp: 'v=0\r\no=- 1 2 IN IP4 127.0.0.1\r\na=ice-pwd:streamLeakPwd\r\n',
     });
 
     socket.simulateServerEvent('room:error', {
-      roomId: 'ship-83a1',
+      roomId: 'KA5C3',
       code: 'UNAUTHORIZED',
       message: 'Unauthorized room action authToken=secretStreamTok',
     });
@@ -526,7 +526,7 @@ describe('applyConnectionStatus and signalingClient integration', () => {
     expect(state.lastError).toMatchObject({
       source: 'room:error',
       code: 'UNAUTHORIZED',
-      roomId: 'ship-83a1',
+      roomId: 'KA5C3',
     });
     expect(state.lastError.message).not.toContain('secretStreamTok');
 

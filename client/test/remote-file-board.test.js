@@ -10,8 +10,8 @@ import {
   RECONNECT_BOARD_GRACE_MS,
 } from '../src/board/remote-board.js';
 
-const ROOM_ID = 'ship-a1b2';
-const OTHER_ROOM_ID = 'ship-c3d4';
+const ROOM_ID = 'KC3D4';
+const OTHER_ROOM_ID = 'KE5F6';
 
 function createKeyBytes(fillByte) {
   return new Uint8Array(32).fill(fillByte);

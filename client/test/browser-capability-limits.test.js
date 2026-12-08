@@ -27,7 +27,7 @@ import {
 import { createMockSocketFactory } from './helpers/mock-socket.js';
 import { createMockPeerConnectionFactory } from './helpers/mock-webrtc.js';
 
-const ROOM_ID = 'ship-7c21';
+const ROOM_ID = 'K9E43';
 
 function createMockFile({ name = 'sample.bin', size = 256 } = {}) {
   const bytes = new Uint8Array(size).fill(0x5a);
@@ -599,7 +599,7 @@ describe('Browser capability detection and persistence limits (FF-7)', () => {
           connectionStatus: 'connected',
           peerState: 'connected',
           peerReady: true,
-          roomId: 'ship-8d12',
+          roomId: 'KAF34',
           capability: detectBrowserPersistenceProfile({
             windowObj: { isSecureContext: true },
           }),
@@ -625,7 +625,7 @@ describe('Browser capability detection and persistence limits (FF-7)', () => {
           connectionStatus: 'connected',
           peerState: 'connected',
           peerReady: true,
-          roomId: 'ship-8d12',
+          roomId: 'KAF34',
           capability: detectBrowserPersistenceProfile({
             windowObj: {
               isSecureContext: true,
@@ -683,7 +683,7 @@ describe('Browser capability detection and persistence limits (FF-7)', () => {
           connectionStatus: 'connected',
           peerState: 'connected',
           peerReady: true,
-          roomId: 'ship-8d12',
+          roomId: 'KAF34',
           capability: detectBrowserPersistenceProfile({
             windowObj: {
               isSecureContext: true,
@@ -719,7 +719,7 @@ describe('Browser capability detection and persistence limits (FF-7)', () => {
           connectionStatus: 'connected',
           peerState: 'connected',
           peerReady: true,
-          roomId: 'ship-8d12',
+          roomId: 'KAF34',
           capability: detectBrowserPersistenceProfile({
             windowObj: {
               isSecureContext: true,

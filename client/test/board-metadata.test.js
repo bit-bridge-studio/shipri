@@ -19,7 +19,7 @@ import { sanitizeEventPayloadSummary } from '../src/signaling/socket-client.js';
 describe('encrypted file-board metadata (ticket [45])', () => {
   it('encrypts and decrypts canonical base64url FILE_ADVERTISE payloads with domain-separated HKDF and fresh random IVs', async () => {
     const { masterKeyBytes } = generateMasterKey();
-    const roomId = 'ship-83a1';
+    const roomId = 'KA5C3';
     const fileId = generateFileId();
 
     expect(BOARD_METADATA_HKDF_INFO).toBe('shipri-board-metadata-v1');
@@ -108,7 +108,7 @@ describe('encrypted file-board metadata (ticket [45])', () => {
   it('rejects tampered ciphertext, tampered IV, swapped fileId/roomId AAD, and wrong keys', async () => {
     const { masterKeyBytes } = generateMasterKey();
     const { masterKeyBytes: wrongKeyBytes } = generateMasterKey();
-    const roomId = 'ship-41ef';
+    const roomId = 'K63GH';
     const fileId = generateFileId();
 
     const msg = await encryptFileAdvertisement({
@@ -136,7 +136,7 @@ describe('encrypted file-board metadata (ticket [45])', () => {
     // 2. Wrong roomId (HKDF salt + AAD mismatch)
     const wrongRoomResult = await decryptFileAdvertisement({
       masterKeyBytes,
-      roomId: 'ship-9999',
+      roomId: 'KBBBB',
       message: msg,
     });
     expect(wrongRoomResult.ok).toBe(false);
@@ -201,7 +201,7 @@ describe('encrypted file-board metadata (ticket [45])', () => {
 
   it('rejects malformed payloads and invalid metadata without leaking plaintext metadata into wire payloads or logs', async () => {
     const { masterKeyBytes } = generateMasterKey();
-    const roomId = 'ship-83a1';
+    const roomId = 'KA5C3';
     const fileId = generateFileId();
 
     expect(

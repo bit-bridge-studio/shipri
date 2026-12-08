@@ -25,7 +25,7 @@ import { createRoomBoardController } from '../src/ui/room-board-controller.js';
 import { createMockSocketFactory } from './helpers/mock-socket.js';
 import { createMockPeerConnectionFactory } from './helpers/mock-webrtc.js';
 
-const ROOM_ID = 'ship-8d4c';
+const ROOM_ID = 'KAF6E';
 
 afterEach(() => {
   vi.useRealTimers();
@@ -133,7 +133,7 @@ function createReconnectSignalingHarness() {
       const payload = args[0];
 
       if (event === 'room:create') {
-        const roomId = `ship-${(roomSeq++).toString(16).padStart(4, '0')}`;
+        const roomId = `K${((roomSeq++) & 0xffff).toString(16).padStart(4, '0').replace(/[0-9a-f]/g, c => '23456789ABCDEFGH'[parseInt(c, 16)])}`;
         const peerId = `peer-${peerSeq++}`;
         rooms.set(roomId, {
           authVerifier: payload.authVerifier,

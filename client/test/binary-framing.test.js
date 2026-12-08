@@ -28,7 +28,7 @@ import {
 describe('epoch-safe encrypted binary framing (ticket [47])', () => {
   it('encodes deterministic 52-byte headers as AAD and performs round trips across boundary chunk sizes', async () => {
     const { masterKeyBytes } = generateMasterKey();
-    const roomId = 'ship-83a1';
+    const roomId = 'KA5C3';
     const ownerMemberId = generateMemberId();
     const downloaderMemberId = generateMemberId();
     const direction = formatTransferDirection(ownerMemberId, downloaderMemberId);
@@ -125,7 +125,7 @@ describe('epoch-safe encrypted binary framing (ticket [47])', () => {
 
   it('guarantees zero key/IV reuse across simultaneous transfers and resumed epoch increments using identical chunkIndex values', async () => {
     const { masterKeyBytes } = generateMasterKey();
-    const roomId = 'ship-83a1';
+    const roomId = 'KA5C3';
     const peerA = generateMemberId();
     const peerB = generateMemberId();
     const dirAtoB = formatTransferDirection(peerA, peerB);
@@ -216,7 +216,7 @@ describe('epoch-safe encrypted binary framing (ticket [47])', () => {
   it('fails closed on tampered headers, AAD mismatch, tag corruption, wrong direction, non-zero reserved byte, or out-of-order chunkIndex', async () => {
     const { masterKeyBytes } = generateMasterKey();
     const { masterKeyBytes: wrongKeyBytes } = generateMasterKey();
-    const roomId = 'ship-83a1';
+    const roomId = 'KA5C3';
     const peerA = generateMemberId();
     const peerB = generateMemberId();
     const direction = formatTransferDirection(peerA, peerB);

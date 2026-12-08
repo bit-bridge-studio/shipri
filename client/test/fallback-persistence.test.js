@@ -13,7 +13,7 @@ import {
 import { CHUNK_SIZE_BYTES } from '../src/transfer/owner-streamer.js';
 import { createTransferCoordinator } from '../src/transfer/transfer-coordinator.js';
 
-const ROOM_ID = 'ship-9e4b';
+const ROOM_ID = 'KBG6D';
 
 function concatUint8Arrays(chunks) {
   const total = chunks.reduce((sum, c) => sum + c.byteLength, 0);

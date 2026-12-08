@@ -108,7 +108,7 @@ function createStagingRelayMockSocketFactory() {
 
       if (event === 'room:create') {
         roomSequence += 1;
-        const roomId = `ship-${(0x83a0 + roomSequence).toString(16).padStart(4, '0')}`;
+        const roomId = `K${((0x83a0 + roomSequence) & 0xffff).toString(16).padStart(4, '0').replace(/[0-9a-f]/g, c => '23456789ABCDEFGH'[parseInt(c, 16)])}`;
         const peerId = `${socket.id}-a`;
         rooms.set(roomId, {
           roomId,
@@ -429,7 +429,7 @@ describe('two-remote-peer POC staging prototype integration', () => {
     await flushMicrotasks();
 
     const roomId = reactA.getState().roomId;
-    expect(roomId).toMatch(/^ship-[a-f0-9]{4}$/);
+    expect(roomId).toMatch(/^[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{5}$/);
     expect(reactA.getState()).toMatchObject({
       connectionStatus: 'connected',
       peerState: 'waiting_for_peer',

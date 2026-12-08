@@ -8,7 +8,7 @@ import {
 import { CHUNK_SIZE_BYTES } from '../src/transfer/owner-streamer.js';
 import { createTransferCoordinator } from '../src/transfer/transfer-coordinator.js';
 
-const ROOM_ID = 'ship-c5d8';
+const ROOM_ID = 'KE7FA';
 
 function createDeterministicBytes(length, seed = 11) {
   const bytes = new Uint8Array(length);

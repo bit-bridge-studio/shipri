@@ -42,7 +42,7 @@ function createRoomSignalingHarness() {
       const payload = args[0];
 
       if (event === 'room:create') {
-        const roomId = `ship-${(roomSeq++).toString(16).padStart(4, '0')}`;
+        const roomId = `K${((roomSeq++) & 0xffff).toString(16).padStart(4, '0').replace(/[0-9a-f]/g, c => '23456789ABCDEFGH'[parseInt(c, 16)])}`;
         const peerId = `peer-${peerSeq++}`;
         rooms.set(roomId, {
           authVerifier: payload?.authVerifier ?? null,
@@ -187,7 +187,7 @@ describe('production peer connection modules (ticket [42])', () => {
 
     const validIce = validateProductionIceServers(
       {
-        roomId: 'ship-12ab',
+        roomId: 'K34CD',
         iceServers: [
           { urls: ['stun:stun.shipri.test:3478'] },
           {
@@ -197,7 +197,7 @@ describe('production peer connection modules (ticket [42])', () => {
           },
         ],
       },
-      { expectedRoomId: 'ship-12ab' },
+      { expectedRoomId: 'K34CD' },
     );
     expect(validIce.ok).toBe(true);
     expect(validIce.iceServers).toHaveLength(2);
@@ -205,10 +205,10 @@ describe('production peer connection modules (ticket [42])', () => {
 
     const badTurn = validateProductionIceServers(
       {
-        roomId: 'ship-12ab',
+        roomId: 'K34CD',
         iceServers: [{ urls: 'turn:turn.shipri.test:3478' }],
       },
-      { expectedRoomId: 'ship-12ab' },
+      { expectedRoomId: 'K34CD' },
     );
     expect(badTurn.ok).toBe(false);
     expect(badTurn.error.code).toBe('INVALID_ICE_CREDENTIALS');
@@ -252,7 +252,7 @@ describe('production peer connection modules (ticket [42])', () => {
     clientA.createRoom({ authVerifier: 'verifier_43_chars_placeholder_value_01234567' });
     await flushMicrotasks();
     const roomId = managerA.getState().roomId;
-    expect(roomId).toMatch(/^ship-[a-f0-9]{4}$/);
+    expect(roomId).toMatch(/^[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{5}$/);
 
     clientB.joinRoom({ roomId, authToken: 'token_value_never_logged_anywhere' });
     await flushMicrotasks();

@@ -39,7 +39,7 @@ afterEach(() => {
 describe('summarizeIceServers and validateIceCredentialsPayload', () => {
   test('accepts valid Backend POC STUN-only ice:credentials payloads and produces sanitized summaries', () => {
     const multiUrlPayload = {
-      roomId: 'ship-83a1',
+      roomId: 'KA5C3',
       iceServers: [
         {
           urls: [
@@ -61,11 +61,11 @@ describe('summarizeIceServers and validateIceCredentialsPayload', () => {
     });
 
     const multiResult = validateIceCredentialsPayload(multiUrlPayload, {
-      expectedRoomId: 'ship-83a1',
+      expectedRoomId: 'KA5C3',
     });
     expect(multiResult).toEqual({
       ok: true,
-      roomId: 'ship-83a1',
+      roomId: 'KA5C3',
       iceServers: [
         {
           urls: [
@@ -87,7 +87,7 @@ describe('summarizeIceServers and validateIceCredentialsPayload', () => {
     expect(JSON.stringify(multiResult.summary)).not.toContain('stun.l.google.com');
 
     const singleStringPayload = {
-      roomId: 'ship-0f2b',
+      roomId: 'K2H4D',
       iceServers: [
         { urls: 'stun:stun.example.org:3478' },
         { urls: ['stuns:stun.example.org:5349'] },
@@ -95,7 +95,7 @@ describe('summarizeIceServers and validateIceCredentialsPayload', () => {
     };
     const singleResult = validateIceCredentialsPayload(singleStringPayload);
     expect(singleResult.ok).toBe(true);
-    expect(singleResult.roomId).toBe('ship-0f2b');
+    expect(singleResult.roomId).toBe('K2H4D');
     expect(singleResult.summary).toEqual({
       serverEntryCount: 2,
       endpointCount: 2,
@@ -138,7 +138,7 @@ describe('summarizeIceServers and validateIceCredentialsPayload', () => {
     const malformedCases = [
       { label: 'null payload', payload: null },
       { label: 'undefined payload', payload: undefined },
-      { label: 'string payload', payload: 'ship-83a1' },
+      { label: 'string payload', payload: 'KA5C3' },
       { label: 'array payload', payload: [] },
       {
         label: 'missing roomId',
@@ -154,82 +154,82 @@ describe('summarizeIceServers and validateIceCredentialsPayload', () => {
       {
         label: 'mismatched roomId',
         payload: {
-          roomId: 'ship-9999',
+          roomId: 'KBBBB',
           iceServers: [{ urls: ['stun:stun.l.google.com:19302'] }],
         },
-        options: { expectedRoomId: 'ship-83a1' },
+        options: { expectedRoomId: 'KA5C3' },
       },
       {
         label: 'missing iceServers',
-        payload: { roomId: 'ship-83a1' },
+        payload: { roomId: 'KA5C3' },
       },
       {
         label: 'non-array iceServers',
-        payload: { roomId: 'ship-83a1', iceServers: 'stun:stun.l.google.com:19302' },
+        payload: { roomId: 'KA5C3', iceServers: 'stun:stun.l.google.com:19302' },
       },
       {
         label: 'empty iceServers',
-        payload: { roomId: 'ship-83a1', iceServers: [] },
+        payload: { roomId: 'KA5C3', iceServers: [] },
       },
       {
         label: 'non-object iceServers entry',
-        payload: { roomId: 'ship-83a1', iceServers: ['stun:stun.l.google.com:19302'] },
+        payload: { roomId: 'KA5C3', iceServers: ['stun:stun.l.google.com:19302'] },
       },
       {
         label: 'missing urls',
-        payload: { roomId: 'ship-83a1', iceServers: [{}] },
+        payload: { roomId: 'KA5C3', iceServers: [{}] },
       },
       {
         label: 'empty urls string',
-        payload: { roomId: 'ship-83a1', iceServers: [{ urls: '   ' }] },
+        payload: { roomId: 'KA5C3', iceServers: [{ urls: '   ' }] },
       },
       {
         label: 'empty urls array',
-        payload: { roomId: 'ship-83a1', iceServers: [{ urls: [] }] },
+        payload: { roomId: 'KA5C3', iceServers: [{ urls: [] }] },
       },
       {
         label: 'invalid URI without scheme',
-        payload: { roomId: 'ship-83a1', iceServers: [{ urls: 'not-a-uri' }] },
+        payload: { roomId: 'KA5C3', iceServers: [{ urls: 'not-a-uri' }] },
       },
       {
         label: 'invalid http scheme',
         payload: {
-          roomId: 'ship-83a1',
+          roomId: 'KA5C3',
           iceServers: [{ urls: ['http://stun.l.google.com:19302'] }],
         },
       },
       {
         label: 'invalid double slash STUN authority',
         payload: {
-          roomId: 'ship-83a1',
+          roomId: 'KA5C3',
           iceServers: [{ urls: ['stun://stun.l.google.com:19302'] }],
         },
       },
       {
         label: 'invalid zero port',
         payload: {
-          roomId: 'ship-83a1',
+          roomId: 'KA5C3',
           iceServers: [{ urls: ['stun:stun.l.google.com:0'] }],
         },
       },
       {
         label: 'invalid out-of-range port',
         payload: {
-          roomId: 'ship-83a1',
+          roomId: 'KA5C3',
           iceServers: [{ urls: ['stun:stun.l.google.com:70000'] }],
         },
       },
       {
         label: 'invalid non-numeric port',
         payload: {
-          roomId: 'ship-83a1',
+          roomId: 'KA5C3',
           iceServers: [{ urls: ['stun:stun.l.google.com:abc'] }],
         },
       },
       {
         label: 'embedded URL secret/credentials',
         payload: {
-          roomId: 'ship-83a1',
+          roomId: 'KA5C3',
           iceServers: [
             { urls: ['stun:secretUrlUser:secretUrlPass@stun.l.google.com:19302#key=secretUrlFrag'] },
           ],
@@ -238,21 +238,21 @@ describe('summarizeIceServers and validateIceCredentialsPayload', () => {
       {
         label: 'unexpected turn URL in POC mode',
         payload: {
-          roomId: 'ship-83a1',
+          roomId: 'KA5C3',
           iceServers: [{ urls: ['turn:turn.shipri.app:3478'] }],
         },
       },
       {
         label: 'unexpected turns URL in POC mode',
         payload: {
-          roomId: 'ship-83a1',
+          roomId: 'KA5C3',
           iceServers: [{ urls: ['turns:turn.shipri.app:443?transport=tcp'] }],
         },
       },
       {
         label: 'unexpected username and credential fields on server entry',
         payload: {
-          roomId: 'ship-83a1',
+          roomId: 'KA5C3',
           iceServers: [
             {
               urls: ['stun:stun.l.google.com:19302'],
@@ -265,7 +265,7 @@ describe('summarizeIceServers and validateIceCredentialsPayload', () => {
       {
         label: 'unexpected TURN_SHARED_SECRET top-level field',
         payload: {
-          roomId: 'ship-83a1',
+          roomId: 'KA5C3',
           iceServers: [{ urls: ['stun:stun.l.google.com:19302'] }],
           TURN_SHARED_SECRET: 'leakSharedSecretVal',
           authToken: 'leakAuthTokenVal',
@@ -371,25 +371,25 @@ describe('ICE diagnostics state transitions and bindSignalingClient integration'
     // Enter active room as creator.
     actions.createRoom();
     socket.simulateServerEvent('room:created', {
-      roomId: 'ship-83a1',
+      roomId: 'KA5C3',
       peerId: 'peer-a',
       negotiationDuty: 'offerer',
     });
 
-    expect(actions.requestIce('  ship-83a1  ')).toBe(true);
+    expect(actions.requestIce('  KA5C3  ')).toBe(true);
     expect(socket.emittedEvents).toContainEqual({
       event: 'ice:get',
-      args: [{ roomId: 'ship-83a1' }],
+      args: [{ roomId: 'KA5C3' }],
     });
     expect(harness.getState().iceDiagnostics).toMatchObject({
       status: 'loading',
-      roomId: 'ship-83a1',
+      roomId: 'KA5C3',
       lastError: null,
     });
 
     // Valid STUN-only response transitions iceDiagnostics to ready.
     socket.simulateServerEvent('ice:credentials', {
-      roomId: 'ship-83a1',
+      roomId: 'KA5C3',
       iceServers: [
         {
           urls: [
@@ -403,7 +403,7 @@ describe('ICE diagnostics state transitions and bindSignalingClient integration'
     expect(harness.getState().lastError).toBeNull();
     expect(harness.getState().iceDiagnostics).toEqual({
       status: 'ready',
-      roomId: 'ship-83a1',
+      roomId: 'KA5C3',
       serverEntryCount: 1,
       endpointCount: 2,
       schemes: ['stun'],
@@ -416,7 +416,7 @@ describe('ICE diagnostics state transitions and bindSignalingClient integration'
     expect(JSON.stringify(harness.getState())).not.toContain('stun.l.google.com');
 
     // Leaving room resets iceDiagnostics while preserving eventLog.
-    expect(actions.leaveRoom('ship-83a1')).toBe(true);
+    expect(actions.leaveRoom('KA5C3')).toBe(true);
     expect(harness.getState().roomId).toBeNull();
     expect(harness.getState().iceDiagnostics).toEqual(
       createInitialIceDiagnosticsState(),
@@ -432,18 +432,18 @@ describe('ICE diagnostics state transitions and bindSignalingClient integration'
 
     // Join a second room, receive ICE, then simulate socket disconnect.
     socket.simulateServerEvent('room:joined', {
-      roomId: 'ship-4c2d',
+      roomId: 'K6E4F',
       peerId: 'peer-b',
       negotiationDuty: 'answerer',
     });
-    expect(actions.requestIce('ship-4c2d')).toBe(true);
+    expect(actions.requestIce('K6E4F')).toBe(true);
     socket.simulateServerEvent('ice:credentials', {
-      roomId: 'ship-4c2d',
+      roomId: 'K6E4F',
       iceServers: [{ urls: 'stuns:stun.example.org:5349' }],
     });
     expect(harness.getState().iceDiagnostics).toMatchObject({
       status: 'ready',
-      roomId: 'ship-4c2d',
+      roomId: 'K6E4F',
       serverEntryCount: 1,
       endpointCount: 1,
       schemes: ['stuns'],
@@ -478,18 +478,18 @@ describe('ICE diagnostics state transitions and bindSignalingClient integration'
     const socket = ioFactory.lastSocket;
 
     socket.simulateServerEvent('room:created', {
-      roomId: 'ship-83a1',
+      roomId: 'KA5C3',
       peerId: 'peer-a',
       negotiationDuty: 'offerer',
     });
     socket.simulateServerEvent('peer:joined', {
-      roomId: 'ship-83a1',
+      roomId: 'KA5C3',
       peerId: 'peer-b',
     });
 
-    actions.requestIce('ship-83a1');
+    actions.requestIce('KA5C3');
     socket.simulateServerEvent('ice:credentials', {
-      roomId: 'ship-83a1',
+      roomId: 'KA5C3',
       iceServers: [
         {
           urls: ['turn:turn.shipri.app:443?transport=tcp'],
@@ -503,7 +503,7 @@ describe('ICE diagnostics state transitions and bindSignalingClient integration'
     const stateAfterInvalid = harness.getState();
     expect(stateAfterInvalid).toMatchObject({
       connectionStatus: 'connected',
-      roomId: 'ship-83a1',
+      roomId: 'KA5C3',
       peerState: 'connected',
       entryRole: 'creator',
       negotiationDuty: 'offerer',
@@ -512,12 +512,12 @@ describe('ICE diagnostics state transitions and bindSignalingClient integration'
       lastError: {
         source: 'ice:credentials',
         code: 'INVALID_ICE_CREDENTIALS',
-        roomId: 'ship-83a1',
+        roomId: 'KA5C3',
       },
     });
     expect(stateAfterInvalid.iceDiagnostics).toMatchObject({
       status: 'invalid',
-      roomId: 'ship-83a1',
+      roomId: 'KA5C3',
       serverEntryCount: 0,
       endpointCount: 0,
       schemes: [],
@@ -526,7 +526,7 @@ describe('ICE diagnostics state transitions and bindSignalingClient integration'
       isStunOnly: false,
       lastError: {
         code: 'INVALID_ICE_CREDENTIALS',
-        roomId: 'ship-83a1',
+        roomId: 'KA5C3',
       },
     });
 
@@ -538,13 +538,13 @@ describe('ICE diagnostics state transitions and bindSignalingClient integration'
 
     // Mismatched roomId also sets invalid without clearing active room membership.
     const mismatched = applyIceCredentials(
-      applyIceRequestStarted(stateAfterInvalid, 'ship-83a1'),
+      applyIceRequestStarted(stateAfterInvalid, 'KA5C3'),
       {
-        roomId: 'ship-ffff',
+        roomId: 'KHHHH',
         iceServers: [{ urls: ['stun:stun.l.google.com:19302'] }],
       },
     );
-    expect(mismatched.roomId).toBe('ship-83a1');
+    expect(mismatched.roomId).toBe('KA5C3');
     expect(mismatched.iceDiagnostics.status).toBe('invalid');
     expect(mismatched.lastError.code).toBe('INVALID_ICE_CREDENTIALS');
 
@@ -567,39 +567,39 @@ describe('ICE diagnostics state transitions and bindSignalingClient integration'
     const socket = ioFactory.lastSocket;
 
     socket.simulateServerEvent('room:created', {
-      roomId: 'ship-83a1',
+      roomId: 'KA5C3',
       peerId: 'peer-a',
       negotiationDuty: 'offerer',
     });
 
     // 1. SERVER_BUSY while awaiting ice:credentials.
-    actions.requestIce('ship-83a1');
+    actions.requestIce('KA5C3');
     socket.simulateServerEvent('room:error', {
-      roomId: 'ship-83a1',
+      roomId: 'KA5C3',
       code: 'SERVER_BUSY',
       message:
         'Development ICE unavailable TURN_SHARED_SECRET=serverBusySecret https://u:pw@poc.shipri.app/#key=fragBusy',
     });
 
     expect(harness.getState()).toMatchObject({
-      roomId: 'ship-83a1',
+      roomId: 'KA5C3',
       peerState: 'waiting_for_peer',
       entryRole: 'creator',
       negotiationDuty: 'offerer',
       lastError: {
         source: 'room:error',
         code: 'SERVER_BUSY',
-        roomId: 'ship-83a1',
+        roomId: 'KA5C3',
       },
       iceDiagnostics: {
         status: 'error',
-        roomId: 'ship-83a1',
+        roomId: 'KA5C3',
         serverEntryCount: 0,
         endpointCount: 0,
         schemes: [],
         lastError: {
           code: 'SERVER_BUSY',
-          roomId: 'ship-83a1',
+          roomId: 'KA5C3',
         },
       },
     });
@@ -611,14 +611,14 @@ describe('ICE diagnostics state transitions and bindSignalingClient integration'
     harness.setState((prev) => recoverErrorState(prev));
     expect(harness.getState().lastError).toBeNull();
     expect(harness.getState().iceDiagnostics.lastError).toBeNull();
-    expect(harness.getState().roomId).toBe('ship-83a1');
+    expect(harness.getState().roomId).toBe('KA5C3');
     expect(harness.getState().peerState).toBe('waiting_for_peer');
     expect(harness.getState().eventLog).toHaveLength(logLengthBeforeClear);
 
     // 2. UNAUTHORIZED while awaiting ice:credentials.
-    actions.requestIce('ship-83a1');
+    actions.requestIce('KA5C3');
     socket.simulateServerEvent('room:error', {
-      roomId: 'ship-83a1',
+      roomId: 'KA5C3',
       code: 'UNAUTHORIZED',
       message: 'Socket is not a member of this room.',
     });
@@ -626,18 +626,18 @@ describe('ICE diagnostics state transitions and bindSignalingClient integration'
       status: 'error',
       lastError: {
         code: 'UNAUTHORIZED',
-        roomId: 'ship-83a1',
+        roomId: 'KA5C3',
       },
     });
 
     harness.setState((prev) => clearLastError(prev));
     expect(harness.getState().lastError).toBeNull();
-    expect(harness.getState().roomId).toBe('ship-83a1');
+    expect(harness.getState().roomId).toBe('KA5C3');
 
     // 3. ROOM_NOT_FOUND while awaiting ice:credentials.
-    actions.requestIce('ship-83a1');
+    actions.requestIce('KA5C3');
     socket.simulateServerEvent('room:error', {
-      roomId: 'ship-83a1',
+      roomId: 'KA5C3',
       code: 'ROOM_NOT_FOUND',
       message: 'Room does not exist or has expired.',
     });
@@ -645,7 +645,7 @@ describe('ICE diagnostics state transitions and bindSignalingClient integration'
       status: 'error',
       lastError: {
         code: 'ROOM_NOT_FOUND',
-        roomId: 'ship-83a1',
+        roomId: 'KA5C3',
       },
     });
 
@@ -653,28 +653,28 @@ describe('ICE diagnostics state transitions and bindSignalingClient integration'
     const directServerBusy = applyRoomError(
       createInitialPrototypeState({
         connectionStatus: 'connected',
-        roomId: 'ship-83a1',
+        roomId: 'KA5C3',
         peerState: 'waiting_for_peer',
       }),
       {
-        roomId: 'ship-83a1',
+        roomId: 'KA5C3',
         code: 'SERVER_BUSY',
         message: 'Development ICE configuration is unavailable.',
       },
     );
     expect(directServerBusy.iceDiagnostics).toMatchObject({
       status: 'error',
-      roomId: 'ship-83a1',
+      roomId: 'KA5C3',
       lastError: {
         code: 'SERVER_BUSY',
-        roomId: 'ship-83a1',
+        roomId: 'KA5C3',
       },
     });
 
     // Retry succeeds after recovery.
-    actions.requestIce('ship-83a1');
+    actions.requestIce('KA5C3');
     socket.simulateServerEvent('ice:credentials', {
-      roomId: 'ship-83a1',
+      roomId: 'KA5C3',
       iceServers: [{ urls: ['stun:stun.l.google.com:19302'] }],
     });
     expect(harness.getState().lastError).toBeNull();
@@ -726,13 +726,13 @@ describe('App static markup for ICE configuration diagnostics', () => {
       React.createElement(App, {
         initialState: {
           connectionStatus: 'connected',
-          roomId: 'ship-83a1',
+          roomId: 'KA5C3',
           peerState: 'connected',
           entryRole: 'creator',
           negotiationDuty: 'offerer',
           iceDiagnostics: {
             status: 'ready',
-            roomId: 'ship-83a1',
+            roomId: 'KA5C3',
             serverEntryCount: 1,
             endpointCount: 2,
             schemes: ['stun'],
@@ -756,21 +756,21 @@ describe('App static markup for ICE configuration diagnostics', () => {
       React.createElement(App, {
         initialState: {
           connectionStatus: 'connected',
-          roomId: 'ship-83a1',
+          roomId: 'KA5C3',
           peerState: 'waiting_for_peer',
           lastError: {
             source: 'ice:credentials',
             code: 'INVALID_ICE_CREDENTIALS',
-            roomId: 'ship-83a1',
+            roomId: 'KA5C3',
             message:
               'Rejected username=secretUiUser credential=secretUiCred TURN_SHARED_SECRET=secretUiTurn',
           },
           iceDiagnostics: {
             status: 'invalid',
-            roomId: 'ship-83a1',
+            roomId: 'KA5C3',
             lastError: {
               code: 'INVALID_ICE_CREDENTIALS',
-              roomId: 'ship-83a1',
+              roomId: 'KA5C3',
               message:
                 'Rejected username=secretUiUser credential=secretUiCred TURN_SHARED_SECRET=secretUiTurn',
             },
@@ -789,11 +789,11 @@ describe('App static markup for ICE configuration diagnostics', () => {
     const rejectedPayloadState = applyIceCredentials(
       createInitialPrototypeState({
         connectionStatus: 'connected',
-        roomId: 'ship-83a1',
+        roomId: 'KA5C3',
         peerState: 'waiting_for_peer',
       }),
       {
-        roomId: 'ship-83a1',
+        roomId: 'KA5C3',
         iceServers: [
           {
             urls: ['turn:turn.shipri.app:443'],
@@ -820,11 +820,11 @@ describe('App static markup for ICE configuration diagnostics', () => {
       React.createElement(App, {
         initialState: {
           connectionStatus: 'connected',
-          roomId: 'ship-83a1',
+          roomId: 'KA5C3',
           peerState: 'waiting_for_peer',
           iceDiagnostics: {
             status: 'loading',
-            roomId: 'ship-83a1',
+            roomId: 'KA5C3',
           },
         },
       }),
@@ -838,20 +838,20 @@ describe('App static markup for ICE configuration diagnostics', () => {
       React.createElement(App, {
         initialState: {
           connectionStatus: 'connected',
-          roomId: 'ship-83a1',
+          roomId: 'KA5C3',
           peerState: 'waiting_for_peer',
           lastError: {
             source: 'room:error',
             code: 'SERVER_BUSY',
-            roomId: 'ship-83a1',
+            roomId: 'KA5C3',
             message: 'Development ICE configuration is unavailable.',
           },
           iceDiagnostics: {
             status: 'error',
-            roomId: 'ship-83a1',
+            roomId: 'KA5C3',
             lastError: {
               code: 'SERVER_BUSY',
-              roomId: 'ship-83a1',
+              roomId: 'KA5C3',
               message: 'Development ICE configuration is unavailable.',
             },
           },

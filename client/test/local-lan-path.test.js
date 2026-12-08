@@ -223,7 +223,7 @@ describe('Local LAN P2P path indicator & candidate-pair classification (#139)', 
       React.createElement(RoomBoardApp, {
         initialState: {
           connectionStatus: 'connected',
-          roomId: 'ship-88aa',
+          roomId: 'KAACC',
           peerState: 'connected',
           peerReady: true,
           selectedPath: { mode: 'local_lan', relayed: false },
@@ -240,7 +240,7 @@ describe('Local LAN P2P path indicator & candidate-pair classification (#139)', 
       React.createElement(RoomBoardApp, {
         initialState: {
           connectionStatus: 'connected',
-          roomId: 'ship-88aa',
+          roomId: 'KAACC',
           peerState: 'connected',
           peerReady: true,
           selectedPath: { mode: 'direct', relayed: false },
@@ -255,7 +255,7 @@ describe('Local LAN P2P path indicator & candidate-pair classification (#139)', 
       React.createElement(RoomBoardApp, {
         initialState: {
           connectionStatus: 'connected',
-          roomId: 'ship-88aa',
+          roomId: 'KAACC',
           peerState: 'connected',
           peerReady: true,
           selectedPath: { mode: 'relay', relayed: true },
@@ -381,7 +381,7 @@ describe('Local LAN P2P path indicator & candidate-pair classification (#139)', 
       if (event === 'room:create') {
         queueMicrotask(() => {
           socket.simulateServerEvent('room:created', {
-            roomId: 'ship-11aa',
+            roomId: 'K33CC',
             peerId: 'peer-a',
             negotiationDuty: 'offerer',
           });
@@ -400,7 +400,7 @@ describe('Local LAN P2P path indicator & candidate-pair classification (#139)', 
     signalingClient.createRoom();
     await new Promise((r) => setTimeout(r, 10));
     socket.simulateServerEvent('peer:joined', {
-      roomId: 'ship-11aa',
+      roomId: 'K33CC',
       peerId: 'peer-b',
     });
     await new Promise((r) => setTimeout(r, 20));

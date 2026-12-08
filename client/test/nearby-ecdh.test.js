@@ -47,10 +47,12 @@ function createControlledSubtle() {
     hkdfGate,
     subtle: {
       async generateKey(...args) {
-        const result = await realSubtle.generateKey(...args);
-        if (generateGate.nextDeferred) {
-          const gate = generateGate.nextDeferred;
+        const gate = generateGate.nextDeferred;
+        if (gate) {
           generateGate.nextDeferred = null;
+        }
+        const result = await realSubtle.generateKey(...args);
+        if (gate) {
           await gate.promise;
         }
         return result;
@@ -62,10 +64,12 @@ function createControlledSubtle() {
         return realSubtle.importKey(...args);
       },
       async deriveBits(algorithm, baseKey, length) {
-        const bits = await realSubtle.deriveBits(algorithm, baseKey, length);
-        if (algorithm?.name === 'HKDF' && hkdfGate.nextDeferred) {
-          const gate = hkdfGate.nextDeferred;
+        const gate = algorithm?.name === 'HKDF' ? hkdfGate.nextDeferred : null;
+        if (gate) {
           hkdfGate.nextDeferred = null;
+        }
+        const bits = await realSubtle.deriveBits(algorithm, baseKey, length);
+        if (gate) {
           hkdfGate.lastBuffer = bits;
           await gate.promise;
         }
@@ -143,8 +147,8 @@ describe('Nearby ephemeral ECDH P-256 + HKDF-SHA256 key agreement (#137)', () =>
   it('derives identical 32-byte master keys matching reference HKDF-SHA256 and varies across roomIds', async () => {
     const creatorPair = await generateNearbyEcdhKeyPair();
     const joinerPair = await generateNearbyEcdhKeyPair();
-    const roomIdA = 'ship-a1b2';
-    const roomIdB = 'ship-c3d4';
+    const roomIdA = 'KC3D4';
+    const roomIdB = 'KE5F6';
 
     const creatorDerived = await deriveNearbyMasterKey({
       privateKey: creatorPair.privateKey,
@@ -228,7 +232,7 @@ describe('Nearby ephemeral ECDH P-256 + HKDF-SHA256 key agreement (#137)', () =>
     expect(creatorSession.hasActiveKeyPair()).toBe(true);
     expect(creatorSession.getPublicKeyJwk()).toEqual(creatorPub);
 
-    const roomId = 'ship-90ef';
+    const roomId = 'KB2GH';
     const creatorKey = await creatorSession.complete({
       roomId,
       peerPublicKeyJwk: joinerPub,
@@ -263,7 +267,7 @@ describe('Nearby ephemeral ECDH P-256 + HKDF-SHA256 key agreement (#137)', () =>
   it('interoperates end-to-end with chunk encryption worker and fragment key lifecycle', async () => {
     const creatorSession = createNearbyEcdhSession();
     const joinerSession = createNearbyEcdhSession();
-    const roomId = 'ship-4f2c';
+    const roomId = 'K6H4E';
 
     const { publicKeyJwk: creatorPub } = await creatorSession.start();
     const { publicKeyJwk: joinerPub } = await joinerSession.start();
@@ -374,11 +378,14 @@ describe('Nearby ephemeral ECDH P-256 + HKDF-SHA256 key agreement (#137)', () =>
     const overlapGate1 = createDeferred();
     generateGate.nextDeferred = overlapGate1;
     const staleStartPromise = session.start();
+    const staleRejection = expect(staleStartPromise).rejects.toThrow(
+      /cleared|disposed/i,
+    );
     const freshStartPromise = session.start();
     const freshResult = await freshStartPromise;
     overlapGate1.resolve();
 
-    await expect(staleStartPromise).rejects.toThrow(/cleared|disposed/i);
+    await staleRejection;
     expect(session.hasActiveKeyPair()).toBe(true);
     expect(session.getPublicKeyJwk()).toEqual(freshResult.publicKeyJwk);
 
@@ -406,7 +413,7 @@ describe('Nearby ephemeral ECDH P-256 + HKDF-SHA256 key agreement (#137)', () =>
       const pendingDerive = createDeferred();
       hkdfGate.nextDeferred = pendingDerive;
       const completePromise = session.complete({
-        roomId: 'ship-c0de',
+        roomId: 'KE2FG',
         peerPublicKeyJwk: peerPair.publicKeyJwk,
       });
 
@@ -432,7 +439,7 @@ describe('Nearby ephemeral ECDH P-256 + HKDF-SHA256 key agreement (#137)', () =>
       const pendingDerive = createDeferred();
       hkdfGate.nextDeferred = pendingDerive;
       const completePromise = session.complete({
-        roomId: 'ship-f00d',
+        roomId: 'KH22F',
         peerPublicKeyJwk: peerPair.publicKeyJwk,
       });
 
