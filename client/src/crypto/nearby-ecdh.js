@@ -221,6 +221,7 @@ export function createNearbyEcdhSession({
 } = {}) {
   let activeKeyPair = null;
   let disposed = false;
+  let sessionGeneration = 0;
   const retainedBuffers = [];
 
   function wipeRetainedBuffers() {
@@ -233,6 +234,7 @@ export function createNearbyEcdhSession({
   }
 
   function clear() {
+    sessionGeneration += 1;
     activeKeyPair = null;
     wipeRetainedBuffers();
   }
@@ -251,7 +253,15 @@ export function createNearbyEcdhSession({
     }
 
     clear();
-    activeKeyPair = await generateNearbyEcdhKeyPair({ subtle });
+    const opGeneration = sessionGeneration;
+    const generated = await generateNearbyEcdhKeyPair({ subtle });
+    if (disposed || opGeneration !== sessionGeneration) {
+      throw new Error(
+        'Nearby ECDH session was cleared before key generation completed.',
+      );
+    }
+
+    activeKeyPair = generated;
     return {
       publicKeyJwk: { ...activeKeyPair.publicKeyJwk },
     };
@@ -277,6 +287,7 @@ export function createNearbyEcdhSession({
       throw new Error('No active Nearby ECDH keypair available for derivation.');
     }
 
+    const opGeneration = sessionGeneration;
     const { privateKey } = activeKeyPair;
     activeKeyPair = null;
 
@@ -286,6 +297,13 @@ export function createNearbyEcdhSession({
       roomId,
       subtle,
     });
+
+    if (disposed || opGeneration !== sessionGeneration) {
+      masterKeyBytes.fill(0);
+      throw new Error(
+        'Nearby ECDH session was cleared before key derivation completed.',
+      );
+    }
 
     retainedBuffers.push(masterKeyBytes);
     return {
