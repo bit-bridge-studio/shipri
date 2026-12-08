@@ -4,7 +4,7 @@ export const NEARBY_ECDH_CURVE = 'P-256';
 export const NEARBY_ECDH_HKDF_INFO = 'shipri-nearby-ecdh-v1';
 export const NEARBY_MASTER_KEY_BYTES = 32;
 
-const CANONICAL_ROOM_ID_PATTERN = /^ship-[a-f0-9]{4}$/;
+const CANONICAL_ROOM_ID_PATTERN = /^[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{5}$/;
 const ALLOWED_JWK_KEYS = new Set(['kty', 'crv', 'x', 'y', 'ext', 'key_ops']);
 
 function isPlainObject(value) {
@@ -158,7 +158,7 @@ export async function deriveNearbyMasterKey({
   assertSubtleCrypto(subtle);
 
   if (typeof roomId !== 'string' || !CANONICAL_ROOM_ID_PATTERN.test(roomId)) {
-    throw new TypeError('Expected a canonical roomId matching ship-[a-f0-9]{4}.');
+    throw new TypeError('Expected a canonical five-character roomId.');
   }
 
   if (
