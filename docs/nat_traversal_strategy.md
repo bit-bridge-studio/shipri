@@ -135,9 +135,9 @@ Full backend server response (`ice:credentials`):
 The production Coturn blueprint in `coturn/turnserver.conf` omits all secrets and host-specific IPs (injected at runtime via `docker-compose.yml --profile turn` or `docker-compose.prod.yml --profile turn`), enforces explicit relay port bounds (`49152-65535`), relies on Coturn 4.6 default loopback denial plus explicit `denied-peer-ip` SSRF blocks (`no-multicast-peers`, `no-cli`, RFC1918/loopback/IPv6 ranges), and disables legacy TLS protocols:
 
 ```ini
-# Listening Ports (3478 UDP/TCP standard STUN/TURN; 443 TCP/TLS on dedicated turn.shipri.app IP)
+# Listening Ports (3478 UDP/TCP standard STUN/TURN; 5349 TCP/TLS default for shared-IP hosts, override to 443 on dedicated TURN IP)
 listening-port=3478
-tls-listening-port=443
+tls-listening-port=5349
 
 # Dynamic Relay Port Range
 min-port=49152
@@ -165,7 +165,9 @@ denied-peer-ip=::1
 denied-peer-ip=fc00::-fdff:ffff:ffff:ffff:ffff:ffff:ffff:ffff
 denied-peer-ip=fe80::-febf:ffff:ffff:ffff:ffff:ffff:ffff:ffff
 
-# Modern TLS Only
+# Modern TLS Only (overridable via runtime --cert / --pkey flags)
+cert=/etc/coturn/certs/fullchain.pem
+pkey=/etc/coturn/certs/privkey.pem
 no-sslv3
 no-tlsv1
 no-tlsv1_1
