@@ -11,6 +11,10 @@ import {
   DEFAULT_ROOM_CLEANUP_INTERVAL_MS,
   DEFAULT_ROOM_CREATE_RATE_LIMIT_MAX,
   DEFAULT_ROOM_CREATE_RATE_LIMIT_WINDOW_MS,
+  DEFAULT_ROOM_JOIN_FAILED_PROBE_COOLDOWN_MS,
+  DEFAULT_ROOM_JOIN_FAILED_PROBE_MAX,
+  DEFAULT_ROOM_JOIN_RATE_LIMIT_MAX,
+  DEFAULT_ROOM_JOIN_RATE_LIMIT_WINDOW_MS,
   DEFAULT_ROOM_IDLE_TTL_MS,
   DEFAULT_ROOM_MAX_LIFETIME_MS,
   DEFAULT_STUN_URLS,
@@ -67,6 +71,10 @@ describe('loadConfig', () => {
       roomCleanupIntervalMs: DEFAULT_ROOM_CLEANUP_INTERVAL_MS,
       roomCreateRateLimitMax: DEFAULT_ROOM_CREATE_RATE_LIMIT_MAX,
       roomCreateRateLimitWindowMs: DEFAULT_ROOM_CREATE_RATE_LIMIT_WINDOW_MS,
+      roomJoinRateLimitMax: DEFAULT_ROOM_JOIN_RATE_LIMIT_MAX,
+      roomJoinRateLimitWindowMs: DEFAULT_ROOM_JOIN_RATE_LIMIT_WINDOW_MS,
+      roomJoinFailedProbeMax: DEFAULT_ROOM_JOIN_FAILED_PROBE_MAX,
+      roomJoinFailedProbeCooldownMs: DEFAULT_ROOM_JOIN_FAILED_PROBE_COOLDOWN_MS,
       nearbyMaxRoomsPerGroup: DEFAULT_NEARBY_MAX_ROOMS_PER_GROUP,
       nearbyJoinRateLimitMax: DEFAULT_NEARBY_JOIN_RATE_LIMIT_MAX,
       nearbyJoinRateLimitWindowMs: DEFAULT_NEARBY_JOIN_RATE_LIMIT_WINDOW_MS,
@@ -103,6 +111,10 @@ describe('loadConfig', () => {
       ROOM_CLEANUP_INTERVAL_MS: '30000',
       ROOM_CREATE_RATE_LIMIT_MAX: '15',
       ROOM_CREATE_RATE_LIMIT_WINDOW_MS: '120000',
+      ROOM_JOIN_RATE_LIMIT_MAX: '8',
+      ROOM_JOIN_RATE_LIMIT_WINDOW_MS: '90000',
+      ROOM_JOIN_FAILED_PROBE_MAX: '4',
+      ROOM_JOIN_FAILED_PROBE_COOLDOWN_MS: '180000',
       NEARBY_MAX_ROOMS_PER_GROUP: '12',
       NEARBY_JOIN_RATE_LIMIT_MAX: '20',
       NEARBY_JOIN_RATE_LIMIT_WINDOW_MS: '90000',
@@ -127,6 +139,10 @@ describe('loadConfig', () => {
       roomCleanupIntervalMs: 30_000,
       roomCreateRateLimitMax: 15,
       roomCreateRateLimitWindowMs: 120_000,
+      roomJoinRateLimitMax: 8,
+      roomJoinRateLimitWindowMs: 90_000,
+      roomJoinFailedProbeMax: 4,
+      roomJoinFailedProbeCooldownMs: 180_000,
       nearbyMaxRoomsPerGroup: 12,
       nearbyJoinRateLimitMax: 20,
       nearbyJoinRateLimitWindowMs: 90_000,
@@ -210,6 +226,18 @@ describe('loadConfig', () => {
     expect(() =>
       loadConfig({ ROOM_CREATE_RATE_LIMIT_WINDOW_MS: '-5' }),
     ).toThrow(/Invalid ROOM_CREATE_RATE_LIMIT_WINDOW_MS configuration/i);
+    expect(() => loadConfig({ ROOM_JOIN_RATE_LIMIT_MAX: '0' })).toThrow(
+      /Invalid ROOM_JOIN_RATE_LIMIT_MAX configuration/i,
+    );
+    expect(() =>
+      loadConfig({ ROOM_JOIN_RATE_LIMIT_WINDOW_MS: '-5' }),
+    ).toThrow(/Invalid ROOM_JOIN_RATE_LIMIT_WINDOW_MS configuration/i);
+    expect(() => loadConfig({ ROOM_JOIN_FAILED_PROBE_MAX: '0' })).toThrow(
+      /Invalid ROOM_JOIN_FAILED_PROBE_MAX configuration/i,
+    );
+    expect(() =>
+      loadConfig({ ROOM_JOIN_FAILED_PROBE_COOLDOWN_MS: '-10' }),
+    ).toThrow(/Invalid ROOM_JOIN_FAILED_PROBE_COOLDOWN_MS configuration/i);
     expect(() => loadConfig({ NEARBY_MAX_ROOMS_PER_GROUP: '0' })).toThrow(
       /Invalid NEARBY_MAX_ROOMS_PER_GROUP configuration/i,
     );
@@ -296,6 +324,10 @@ describe('createSignalingServer configuration', () => {
       roomCleanupIntervalMs: DEFAULT_ROOM_CLEANUP_INTERVAL_MS,
       roomCreateRateLimitMax: DEFAULT_ROOM_CREATE_RATE_LIMIT_MAX,
       roomCreateRateLimitWindowMs: DEFAULT_ROOM_CREATE_RATE_LIMIT_WINDOW_MS,
+      roomJoinRateLimitMax: DEFAULT_ROOM_JOIN_RATE_LIMIT_MAX,
+      roomJoinRateLimitWindowMs: DEFAULT_ROOM_JOIN_RATE_LIMIT_WINDOW_MS,
+      roomJoinFailedProbeMax: DEFAULT_ROOM_JOIN_FAILED_PROBE_MAX,
+      roomJoinFailedProbeCooldownMs: DEFAULT_ROOM_JOIN_FAILED_PROBE_COOLDOWN_MS,
       nearbyMaxRoomsPerGroup: DEFAULT_NEARBY_MAX_ROOMS_PER_GROUP,
       nearbyJoinRateLimitMax: DEFAULT_NEARBY_JOIN_RATE_LIMIT_MAX,
       nearbyJoinRateLimitWindowMs: DEFAULT_NEARBY_JOIN_RATE_LIMIT_WINDOW_MS,
