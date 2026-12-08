@@ -539,6 +539,7 @@ export function createRoomBoardController({
       remoteBoard,
       getBinaryChannel: () =>
         roomConnection.getPeerManager().getChannel(PRODUCTION_BINARY_CHANNEL_LABEL),
+      getSelectedPath: () => roomConnection.getState().selectedPath,
       sendControlMessage: async (msg) => {
         await roomConnection.sendControlMessage(msg);
       },
