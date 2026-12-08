@@ -466,7 +466,7 @@ describe('Backend POC staging deployment configuration', () => {
     );
   });
 
-  test('Caddyfile and client/nginx.conf route /health and /socket.io/ to server:5001 with POC staging headers', () => {
+  test('Caddyfile routes to server:5001 and client/nginx.conf routes to unique shipri-server:5001 with POC staging headers', () => {
     const caddyfile = readRepoFile('Caddyfile');
     const nginxConf = readRepoFile('client/nginx.conf');
 
@@ -480,9 +480,10 @@ describe('Backend POC staging deployment configuration', () => {
     expect(caddyfile).toContain('noindex, nofollow');
 
     expect(nginxConf).toContain('location = /health');
-    expect(nginxConf).toContain('proxy_pass http://server:5001/health;');
+    expect(nginxConf).toContain('proxy_pass http://shipri-server:5001/health;');
     expect(nginxConf).toContain('location /socket.io/');
-    expect(nginxConf).toContain('proxy_pass http://server:5001/socket.io/;');
+    expect(nginxConf).toContain('proxy_pass http://shipri-server:5001/socket.io/;');
+    expect(nginxConf).not.toContain('http://server:5001');
     expect(nginxConf).toContain('proxy_http_version 1.1;');
     expect(nginxConf).toContain('proxy_set_header Upgrade $http_upgrade;');
     expect(nginxConf).toContain('proxy_set_header Connection "upgrade";');

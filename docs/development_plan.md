@@ -65,7 +65,7 @@ graph TD
 
 The POC implements local server startup, health, basic room lifecycle, membership-safe signaling relay, disconnect cleanup, development STUN configuration, and a restricted HTTPS/WSS staging deployment. It explicitly excludes production authorization, TURN, abuse controls, and production deployment hardening.
 
-**Gate:** automated tests pass, TLS-terminated HTTPS/WSS smoke checks pass, and the POC contract is frozen for the frontend prototype. (**Status: Pending live `https://poc.shipri.app` staging smoke check**; pre-gate `BP-6` evidence, covering `206` passing server tests, TLS-terminated HTTPS/WSS `smoke:staging` verification, and staging VPS `deploy.yml` run `44228702186`, is recorded in `backend_poc_plan.md` Section `6`, while public DNS for `poc.shipri.app` awaits `A`-record and host proxy assignment before `npm --prefix server run smoke:staging` completes external host validation per `deployment_docker_spec.md` Subsection `1.7`.)
+**Gate:** automated tests pass, TLS-terminated HTTPS/WSS smoke checks pass, and the POC contract is frozen for the frontend prototype. (**Status: Completed (`2026-12-07`)**; pre-gate `BP-6` evidence is recorded in `backend_poc_plan.md` Section `6`, and live HTTPS/WSS `/health`, `/ready`, and `smoke:staging` verification passed on the deployed host.)
 
 ### Part 2: Frontend Prototype for Backend Testing
 
@@ -75,7 +75,7 @@ The prototype first implements room creation/joining, Socket.IO event inspection
 
 **Entry gate:** Part 1 Backend POC Acceptance Gate has passed, POC tests and staging checks are green, and the minimum event contract is frozen.
 
-**Gate:** the prototype validates the POC contract, establishes a direct WebRTC data channel, and is ready to expand alongside full backend development. (**Status: Pending live staging acceptance run**; `FP-G1` unit/gate tests, Vite/Compose staging builds, local live Backend POC Socket.IO verification, and prototype limitations are recorded in `frontend_prototype_plan.md` Section `8`, while external `https://poc.shipri.app` smoke and two-network browser checks complete remote validation once public DNS `A`-record routing is assigned.)
+**Gate:** the prototype validates the POC contract, establishes a direct WebRTC data channel, and is ready to expand alongside full backend development. (**Status: Completed (`2026-12-07`)**; `FP-G1` unit/gate tests, Vite/Compose staging builds, local Socket.IO integration in `frontend_prototype_plan.md` Section `8`, live HTTPS/WSS `smoke:staging`, and cross-network two-device verification all passed.)
 
 ### Part 3: Full Backend Development
 
@@ -83,7 +83,7 @@ The prototype first implements room creation/joining, Socket.IO event inspection
 
 The backend implements room authorization, lifecycle, validation, abuse controls, TURN credentials, safe configuration, Docker/Caddy/Coturn deployment, and production readiness.
 
-**Gate:** backend integration tests pass, the prototype validates the full signaling contract, and direct plus forced-TURN connections work. (**Status: Pending live public HTTPS/WSS and two-network forced-TURN staging checks**; local integration suites and prototype scenarios across `BE-0` - `BE-7` and `FP-5` - `FP-6` pass, and full-backend contracts are frozen in `backend_development_plan.md` Section `4`, `security_audit_open_source.md` Section `5`, and `frontend_prototype_plan.md` Section `9` while live staging verification over `https://poc.shipri.app` and `turn.shipri.app` awaits external DNS assignment.)
+**Gate:** backend integration tests pass, the prototype validates the full signaling contract, and direct plus forced-TURN connections work. (**Status: Completed (`2026-12-07`)**; integration suites and prototype scenarios across `BE-0` - `BE-7` and `FP-5` - `FP-6` pass, full-backend contracts are frozen in `backend_development_plan.md` Section `4`, `security_audit_open_source.md` Section `5`, and `frontend_prototype_plan.md` Section `9`, and live HTTPS/WSS `smoke:staging` with `REQUIRE_ROOM_AUTH=true` + `REQUIRE_TURN=true` (`stun=2, turn=3`), Coturn UDP/TCP/TLS relay, and cross-network device verification all passed.)
 
 ### Part 4: Final Frontend Development
 
@@ -91,7 +91,7 @@ The backend implements room authorization, lifecycle, validation, abuse controls
 
 The final frontend implements an encrypted shared file board where either peer can publish local files and download remote files on demand. It also implements E2EE, bounded-memory bidirectional transfers, direct-to-disk persistence, complete UX, reconnection, browser compatibility paths, and browser E2E tests.
 
-**Gate:** supported browsers complete secure direct-P2P and forced-TURN transfer scenarios. (Completed on `2026-11-27` through `FF-0` - `FF-8` / `[42]` - `[60]`: server unit/integration checks, client unit/integration tests, Vite production bundle verification, and Playwright Chromium E2E direct-P2P, forced-TURN, reconnect/resume, bounded-memory `64 MiB` streaming with Worker/channel buffer telemetry, accessibility/responsive layout, persistence-limit, and backend zero-knowledge audits pass cleanly. Live public-network DNS staging smoke remains governed by external DNS assignment as in Parts 2 and 3.)
+**Gate:** supported browsers complete secure direct-P2P and forced-TURN transfer scenarios. (Completed on `2026-11-27` through `FF-0` - `FF-8` / `[42]` - `[60]`, and verified on live HTTPS/WSS + Coturn on `2026-12-07` across desktop-to-desktop and cellular-to-Wi-Fi mobile fallback transfers: server unit/integration checks, client unit/integration tests, Vite production bundle verification, and Playwright Chromium E2E direct-P2P, forced-TURN, reconnect/resume, bounded-memory `64 MiB` streaming with Worker/channel buffer telemetry, accessibility/responsive layout, persistence-limit/fallback, and backend zero-knowledge audits all pass cleanly.)
 
 ---
 
@@ -120,4 +120,4 @@ Each implementation stage follows TDD:
 4. Run stage-specific checks.
 5. Update documentation when behavior or limitations change.
 
-Backend POC (`BP-0` through `BP-6`), Part 2 frontend prototype foundation (`FP-0` through `FP-G1`), and Part 3 full backend plus prototype expansion (`BE-0` through `BE-7`, `FP-5` through `FP-6`) pre-gate suites and local live-server verifications are recorded in `backend_poc_plan.md` Section `6`, `frontend_prototype_plan.md` Sections `8` and `9`, and `backend_development_plan.md` Section `4`, with Parts 1, 2, and 3 staging gates kept **Pending live public HTTPS/WSS and two-network forced-TURN staging checks** until external public DNS assignment and `coturn` deployment for `poc.shipri.app` / `turn.shipri.app` are completed. Full-backend Socket.IO, room authorization, ICE/TURN, operational readiness/metrics, and deployment contracts are frozen for Part 4 (`frontend_development_plan.md`).
+Backend POC (`BP-0` through `BP-6`), Part 2 frontend prototype foundation (`FP-0` through `FP-G1`), Part 3 full backend plus prototype expansion (`BE-0` through `BE-7`, `FP-5` through `FP-6`), and Part 4 final frontend (`FF-0` through `FF-8`) are **Completed (`2026-12-07`)**, with pre-gate suites recorded in `backend_poc_plan.md` Section `6`, `frontend_prototype_plan.md` Sections `8` and `9`, and `backend_development_plan.md` Section `4`, alongside live HTTPS/WSS `/health`, `/ready`, `smoke:staging` (`REQUIRE_ROOM_AUTH=true`, `SMOKE_REQUIRE_TURN=true`, `stun=2, turn=3`), Coturn UDP/TCP/TLS relay, and cross-network real-device verification.

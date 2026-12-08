@@ -149,7 +149,7 @@ Full backend development begins only after:
 
 ### BE-6: Harden Coturn and NAT Traversal
 
-**Status:** Pending live Coturn UDP/TCP TURN and TLS TURNS verification - hardened `coturn/turnserver.conf` (relay port range `49152-65535`, quotas, realm, `stale-nonce`, `no-cli`, `no-loopback-peers`, `no-multicast-peers`, RFC1918/IPv6 `denied-peer-ip` SSRF blocks, modern TLS), wired runtime IP/cert/secret injection in `docker-compose.yml` (`turn` profile), added `verifyTurnCredential` and `server/test/coturn-hardening.test.js`, and documented secret rotation and TLS certificate renewal in `docs/nat_traversal_strategy.md`; live UDP/TCP TURN, TLS TURNS, and forced-relay browser checks against a running Coturn instance remain pending deployment.
+**Status:** Completed (`2026-12-07`) - hardened `coturn/turnserver.conf` (relay port range `49152-65535`, quotas, realm, `stale-nonce`, `no-cli`, `no-multicast-peers`, Coturn 4.6 default loopback denial, RFC1918/loopback/IPv6 `denied-peer-ip` SSRF blocks, modern TLS), wired runtime IP/cert/secret injection in `docker-compose.yml` and `docker-compose.prod.yml` (`turn` profile), added `verifyTurnCredential` and `server/test/coturn-hardening.test.js`, documented secret rotation and TLS certificate sync/renewal in `docs/nat_traversal_strategy.md` and `docs/deployment_docker_spec.md`, and verified live Coturn UDP/TCP `3478`, TLS `5349`, UDP relay `49152-65535`, and `SMOKE_REQUIRE_TURN=true` (`stun=2, turn=3`) against production.
 
 **Work:**
 
@@ -166,7 +166,7 @@ Full backend development begins only after:
 
 ### BE-7: Backend Acceptance Gate
 
-**Status:** Pending live staging HTTPS/WSS and two-network forced-TURN verification - added readiness (`GET /ready`), non-tracking aggregate operational metrics (`GET /metrics` and `getOperationalMetrics()`), idempotent graceful `SIGTERM`/`SIGINT` shutdown and room cleanup, integrated acceptance suite (`server/test/backend-acceptance-gate.test.js`), completed backend security audit checklist (`docs/security_audit_open_source.md` Section `5`), verified deployment config validation and rollback procedures (`docs/deployment_docker_spec.md` Subsection `6.2`), and froze all full-backend contracts for Part 4 (`frontend_development_plan.md`) in Section `4` below; live staging HTTPS/WSS and two-network forced-TURN checks remain pending public DNS and Coturn deployment.
+**Status:** Completed (`2026-12-07`) - added readiness (`GET /ready`), non-tracking aggregate operational metrics (`GET /metrics` and `getOperationalMetrics()`), idempotent graceful `SIGTERM`/`SIGINT` shutdown and room cleanup, integrated acceptance suite (`server/test/backend-acceptance-gate.test.js`), completed backend security audit checklist (`docs/security_audit_open_source.md` Section `5`), verified deployment config validation and rollback procedures (`docs/deployment_docker_spec.md` Subsections `6.2` and `6.3`), froze all full-backend contracts for Part 4 (`frontend_development_plan.md`) in Section `4` below, and verified live HTTPS/WSS `/health`, `/ready`, `REQUIRE_ROOM_AUTH=true`, `REQUIRE_TURN=true` `smoke:staging` (`stun=2, turn=3`), and cross-network device transfers.
 
 **Dependency:** frontend prototype stage `FP-6`.
 

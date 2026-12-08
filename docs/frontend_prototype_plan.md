@@ -13,7 +13,7 @@ Frontend prototype implementation starts only when:
 * The POC server starts locally and is reachable through the documented staging HTTPS/WSS endpoint.
 * The minimum room, signaling, disconnect, error, and development ICE contract is frozen.
 
-**Gate Status (`BP-6`):** Pending live `https://poc.shipri.app` staging smoke check - the frozen Backend POC contract and local/staging prototype connection instructions are defined in `backend_poc_plan.md` Section `3`, and pre-gate `BP-6` evidence (`206` passing server tests, syntax/startup/Compose checks, TLS-terminated HTTPS/WSS `smoke:staging` verification, and staging VPS `deploy.yml` run `44228702186`) is recorded in `backend_poc_plan.md` Section `6`. Public DNS for `poc.shipri.app` (`dig +short A poc.shipri.app`) still awaits DNS `A`-record and host proxy assignment (`fetch failed` externally), so `BP-6` remains pending until re-running `npm --prefix server run smoke:staging` against `https://poc.shipri.app` completes external host validation per `deployment_docker_spec.md` Subsection `1.7`.
+**Gate Status (`BP-6`):** Completed (`2026-12-07`) - the frozen Backend POC contract (`backend_poc_plan.md` Section `3`), pre-gate automated and TLS reverse-proxy `smoke:staging` checks (`backend_poc_plan.md` Section `6`), and live production HTTPS/WSS `/health`, `/ready`, and `smoke:staging` verification (`transport=websocket` with immediate cleanup) all passed.
 
 Mocks may be used in frontend unit tests, but they must not replace the accepted Backend POC for prototype integration behavior.
 
@@ -282,7 +282,7 @@ Prototype error-handling rules:
 
 ### FP-4: Deploy the Prototype to POC Staging
 
-**Status:** Pending live two-network staging run on `https://poc.shipri.app` (staging Dockerfile/Compose build-arg wiring and automated two-peer staging harness checks are verified below; live cross-network browser verification awaits public DNS `A`-record assignment).
+**Status:** Completed (`2026-12-07`) - staging/production Dockerfile and Compose build-arg wiring, automated two-peer integration checks, live HTTPS/WSS `smoke:staging` verification, and live cross-network two-device verification (desktop-to-desktop and cellular-to-Wi-Fi) passed.
 
 **Work:**
 
@@ -318,7 +318,7 @@ Prototype error-handling rules:
 * The frontend prototype foundation validates the Backend POC without mocks.
 * Full backend development may begin.
 
-**Status:** Pending live `https://poc.shipri.app` staging acceptance run - foundation test suite, Vite/Compose staging build checks, local live Backend POC Socket.IO integration, and prototype limitations are verified and recorded in Section `8` below (`2026-11-23`); external `https://poc.shipri.app` smoke and two-network browser checks remain gated on public DNS `A`-record assignment for `poc.shipri.app`.
+**Status:** Completed (`2026-12-07`) - foundation test suite, Vite/Compose staging build checks, local live Backend POC Socket.IO integration (recorded in Section `8` below), live HTTPS/WSS `smoke:staging`, and cross-network real-device browser transfers passed.
 
 ---
 
@@ -346,7 +346,7 @@ All modules and controls under `client/src/prototype/` (`webrtc-harness.js`, `di
 
 ### FP-6: Prototype Acceptance Gate
 
-**Status:** Pending live staging HTTPS/WSS and two-network forced-TURN verification - verified local full-backend authorized lifecycle, third-peer rejection, unauthorized signaling isolation, rate-limit/capacity handling, room TTL expiry and cleanup, direct (`all`) and forced-TURN (`relay`) diagnostics, prototype-only module inventory (`client/src/prototype/prototype-manifest.js`), and live local full-backend Socket.IO integration; pre-gate evidence recorded in Section `9` below.
+**Status:** Completed (`2026-12-07`) - verified full-backend authorized lifecycle, third-peer rejection, unauthorized signaling isolation, rate-limit/capacity handling, room TTL expiry and cleanup, direct (`all`) and forced-TURN (`relay`) diagnostics, prototype-only module inventory (`client/src/prototype/prototype-manifest.js`), live local Socket.IO integration (Section `9`), and live HTTPS/WSS `REQUIRE_ROOM_AUTH=true` + `REQUIRE_TURN=true` (`stun=2, turn=3`) staging/production verification alongside cross-network real-device checks.
 
 **Dependency:** full backend stages `BE-2` through `BE-6`.
 

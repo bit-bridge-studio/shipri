@@ -30,7 +30,8 @@ describe('BE-6 Coturn hardening and NAT traversal validation', () => {
     expect(turnConf).toMatch(/^\s*stale-nonce=600\s*$/m);
     expect(turnConf).toMatch(/^\s*no-cli\s*$/m);
     expect(turnConf).toMatch(/^\s*no-multicast-peers\s*$/m);
-    expect(turnConf).toMatch(/^\s*no-loopback-peers\s*$/m);
+    expect(turnConf).not.toMatch(/^\s*no-loopback-peers\b/m);
+    expect(turnConf).not.toMatch(/^\s*allow-loopback-peers\b/m);
     expect(turnConf).toMatch(/^\s*no-sslv3\s*$/m);
     expect(turnConf).toMatch(/^\s*no-tlsv1\s*$/m);
     expect(turnConf).toMatch(/^\s*no-tlsv1_1\s*$/m);

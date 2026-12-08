@@ -132,7 +132,7 @@ Full backend server response (`ice:credentials`):
 
 ## 4. Hardened Coturn Configuration (`coturn/turnserver.conf`)
 
-The production Coturn blueprint in `coturn/turnserver.conf` omits all secrets and host-specific IPs (injected at runtime via `docker-compose.yml --profile turn`), enforces explicit relay port bounds (`49152-65535`), blocks internal/loopback peer targets (`denied-peer-ip`, `no-loopback-peers`, `no-multicast-peers`, `no-cli`), and disables legacy TLS protocols:
+The production Coturn blueprint in `coturn/turnserver.conf` omits all secrets and host-specific IPs (injected at runtime via `docker-compose.yml --profile turn` or `docker-compose.prod.yml --profile turn`), enforces explicit relay port bounds (`49152-65535`), relies on Coturn 4.6 default loopback denial plus explicit `denied-peer-ip` SSRF blocks (`no-multicast-peers`, `no-cli`, RFC1918/loopback/IPv6 ranges), and disables legacy TLS protocols:
 
 ```ini
 # Listening Ports (3478 UDP/TCP standard STUN/TURN; 443 TCP/TLS on dedicated turn.shipri.app IP)
@@ -150,10 +150,9 @@ realm=turn.shipri.app
 fingerprint
 stale-nonce=600
 
-# Security Hardening: Disable Admin CLI, Loopback/Multicast, and Internal SSRF Targets
+# Security Hardening: Disable Admin CLI, Multicast, Loopback (denied by default in Coturn 4.6 unless allow-loopback-peers is set), and Internal SSRF Targets
 no-cli
 no-multicast-peers
-no-loopback-peers
 denied-peer-ip=0.0.0.0-0.255.255.255
 denied-peer-ip=10.0.0.0-10.255.255.255
 denied-peer-ip=100.64.0.0-100.127.255.255
@@ -177,7 +176,12 @@ user-quota=2
 syslog
 ```
 
-`total-quota` and `user-quota` must be sized for the deployment budget. Avoid unlimited quotas on public deployments unless there is an external bandwidth limiter. `TURN_LISTENING_IP`, `TURN_EXTERNAL_IP`, `TURN_TLS_CERT_PATH`, `TURN_TLS_KEY_PATH`, and `TURN_SHARED_SECRET` are supplied exclusively via host environment configuration so `turn.shipri.app:443` never collides with Caddy on `shipri.app:443`.
+`total-quota` and `user-quota` must be sized for the deployment budget. Avoid unlimited quotas on public deployments unless there is an external bandwidth limiter. `TURN_LISTENING_IP`, `TURN_EXTERNAL_IP`, `TURN_TLS_CERT_PATH`, `TURN_TLS_KEY_PATH`, and `TURN_SHARED_SECRET` are supplied exclusively via host environment configuration so TURNS never collides with the HTTPS reverse proxy on `:443`.
+
+Runtime notes verified on Coturn 4.6:
+* `TURN_EXTERNAL_IP` MUST be the VPS public IPv4 address, never a Docker bridge IP, and the TURN hostname MUST resolve via direct DNS (not orange-cloud HTTP proxy).
+* `use-auth-secret` together with `lt-cred-mech` emits an expected Coturn startup notice stating that REST shared-secret auth overrides static credentials.
+* Loopback peers are denied by default unless `allow-loopback-peers` is enabled (in Coturn 4.6, `no-loopback-peers` is invalid and omitted in favor of default denial + explicit `denied-peer-ip=127.0.0.0-127.255.255.255` and `denied-peer-ip=::1`).
 
 ---
 
@@ -215,9 +219,9 @@ syslog
 4. For immediate emergency revocation, rotate `TURN_SHARED_SECRET` and recreate both `shipri-turn` and `shipri-server` together (`docker compose --profile turn up -d --force-recreate coturn server`). Existing credentials signed with the revoked secret fail immediately.
 5. Verify forced-relay connectivity via the prototype (`iceTransportPolicy: "relay"`) and confirm expired/old credentials are rejected.
 
-### 6.3. TLS Certificate Renewal (`turn.shipri.app`)
+### 6.3. TLS Certificate Renewal (`<your-domain>` / `turn.shipri.app`)
 
-1. Renew TLS certificates for `turn.shipri.app` via Certbot (`DNS-01` challenge recommended when port `80` is owned by Caddy on another endpoint, or dedicated HTTP-01 on the TURN IP).
-2. Copy or symlink renewed `fullchain.pem` and `privkey.pem` into `${TURN_CERTS_DIR}` (mounted read-only at `/etc/coturn/certs:ro` inside `shipri-turn`) with owner-only private key permissions (`chmod 600`).
-3. Reload or restart `shipri-turn` (`docker compose --profile turn restart coturn`) via a Certbot `--deploy-hook` so Coturn loads the renewed certificate chain without dropping `shipri-server` rooms.
-4. Confirm TLS 1.2+ handshake on `turn.shipri.app:443` and verify a forced `iceTransportPolicy: "relay"` prototype session succeeds.
+1. Renew TLS certificates via Certbot (`DNS-01` challenge when port `80` is owned by Caddy/Nginx Proxy Manager on another endpoint, or via Nginx Proxy Manager auto-renewal).
+2. Dereference renewed `fullchain.pem` and `privkey.pem` (`cp -L`, never mounting `live/<cert-lineage>` relative symlinks or exposing non-traversable parent volume roots to Coturn UID `65534` / GID `65533`) into `${TURN_CERTS_DIR}` (mounted read-only at `/etc/coturn/certs:ro` inside `shipri-turn`), keeping `privkey.pem` readable only by UID `65534` (`chmod 600`) and `fullchain.pem` readable by GID `65533`.
+3. Run a parameterized host sync script + `systemd` timer (on boot and every 6 hours, or Certbot `--deploy-hook`) that restarts `shipri-turn` (`docker compose -f <compose-file> --profile turn restart coturn`) only when the certificate bytes change, without dropping `shipri-server` rooms.
+4. Confirm TLS 1.2+ handshake (`openssl s_client -connect 127.0.0.1:${TURN_TLS_LISTENING_PORT:-5349} -servername <your-domain> -verify_return_error -brief </dev/null`) and verify forced-relay connectivity succeeds.

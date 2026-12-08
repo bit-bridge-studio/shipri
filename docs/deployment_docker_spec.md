@@ -70,7 +70,7 @@ Before deploying the Backend POC to staging:
 
 Both supported reverse-proxy topologies share the same secret-free signaling server runtime defaults and container health/WebSocket routing:
 
-* **Topology A (`docker-compose.prod.yml` + `client/nginx.conf`)**: builds `shipri-server` (`expose: 5001`) and `shipri-client` (`expose: 80`, passing `VITE_SIGNALING_URL=${VITE_SIGNALING_URL:-https://poc.shipri.app}` as a Docker build arg), attaches both to `shipri-network` and external `nginx-proxy` with zero host `ports:` bindings, and leaves `TURN_SHARED_SECRET` and `coturn` omitted. On the external host `nginx-proxy` (or Nginx Proxy Manager), terminate TLS for `poc.shipri.app` with WebSockets enabled and either proxy `/health` and `/socket.io/*` to `shipri-server:5001` and `/` to `shipri-client:80`, or proxy all paths for `poc.shipri.app` to `shipri-client:80` (where `client/nginx.conf` proxies `/health` and `/socket.io/` to `http://server:5001` over `shipri-network` and sets `X-Shipri-Environment: poc-staging` and `X-Robots-Tag: noindex, nofollow`).
+* **Topology A (`docker-compose.prod.yml` + `client/nginx.conf`)**: builds `shipri-server` (`expose: 5001`) and `shipri-client` (`expose: 80`, passing `VITE_SIGNALING_URL=${VITE_SIGNALING_URL:-https://poc.shipri.app}` as a Docker build arg), attaches both to `shipri-network` and external `nginx-proxy` with zero host `ports:` bindings, and leaves `TURN_SHARED_SECRET` and `coturn` omitted. On the external host `nginx-proxy` (or Nginx Proxy Manager), terminate TLS for `poc.shipri.app` with WebSockets enabled and either proxy `/health` and `/socket.io/*` to `shipri-server:5001` and `/` to `shipri-client:80`, or proxy all paths for `poc.shipri.app` to `shipri-client:80` (where `client/nginx.conf` proxies `/health`, `/ready`, and `/socket.io/` to `http://shipri-server:5001` over `shipri-network` and sets `X-Shipri-Environment: poc-staging` and `X-Robots-Tag: noindex, nofollow`).
 * **Topology B (`docker-compose.yml` + `Caddyfile`)**: runs bundled `shipri-proxy` (`CADDY_SITE_ADDRESS=${CADDY_SITE_ADDRESS:-poc.shipri.app}`), `shipri-client` (passing `VITE_SIGNALING_URL=${VITE_SIGNALING_URL:-https://poc.shipri.app}` as a Docker build arg), and `shipri-server` without any TURN secrets, and isolates `coturn` behind Docker Compose profile `turn` (`profiles: ["turn"]`) so default staging runs omit TURN.
 
 `client/Dockerfile` defaults `ARG VITE_SIGNALING_URL=https://poc.shipri.app` and exports `ENV VITE_SIGNALING_URL=$VITE_SIGNALING_URL` before `RUN npm run build`, so containerized builds target `https://poc.shipri.app` by default without baking in secrets. In addition, `client/src/signaling/socket-client.js` includes a safe non-localhost `https:` same-origin fallback (`window.location.origin`) when `VITE_SIGNALING_URL` is omitted at build time.
@@ -526,8 +526,8 @@ Before running `docker compose up -d` (or `docker compose --profile turn up -d`)
 
 * **Health, Readiness, and Non-Tracking Metrics (`Cache-Control: no-store`)**:
   * `GET /health`: returns `200 OK` `{ status: "ok", roomsCount }` for container liveness probes.
-  * `GET /ready`: returns `200 OK` `{ status: "ready", roomsCount, maxRooms }` when the server is accepting traffic and ICE/TURN configuration validates cleanly (`resolveIceServers().ok === true`); returns `503 Service Unavailable` `{ status: "not_ready" }` during shutdown or when required TURN settings are unavailable. Both `Caddyfile` and `client/nginx.conf` proxy `/ready` directly to `server:5001/ready`.
-  * `GET /metrics`: returns purely aggregate capacity and error-code counters (`status`, `uptimeSeconds`, `activeRoomsCount`, `maxRooms`, `roomsCreatedTotal`, `roomsExpiredTotal`, `errorsByCode`) with zero user tracking, zero room/peer/socket IDs, zero client IPs, and zero secrets. Both `Caddyfile` and `client/nginx.conf` return `404` for external `/metrics` requests while keeping `server:5001/metrics` reachable inside the container network.
+  * `GET /ready`: returns `200 OK` `{ status: "ready", roomsCount, maxRooms }` when the server is accepting traffic and ICE/TURN configuration validates cleanly (`resolveIceServers().ok === true`); returns `503 Service Unavailable` `{ status: "not_ready" }` during shutdown or when required TURN settings are unavailable. `Caddyfile` proxies `/ready` to `server:5001/ready` and `client/nginx.conf` proxies `/ready` to `http://shipri-server:5001/ready`.
+  * `GET /metrics`: returns purely aggregate capacity and error-code counters (`status`, `uptimeSeconds`, `activeRoomsCount`, `maxRooms`, `roomsCreatedTotal`, `roomsExpiredTotal`, `errorsByCode`) with zero user tracking, zero room/peer/socket IDs, zero client IPs, and zero secrets. Both `Caddyfile` and `client/nginx.conf` return `404` for external `/metrics` requests while keeping `shipri-server:5001/metrics` reachable inside the container network.
 * **Graceful Shutdown**: `server/src/index.js` traps `SIGTERM` and `SIGINT`, logs `Signaling server shutting down (<signal>)`, marks readiness as `not_ready`, stops the room cleanup timer, disconnects active sockets, clears `activeRooms`, `socketRooms`, and `rateLimiter`, and closes the HTTP/Socket.IO server cleanly.
 * **Configuration Validation & Rollback Procedure**:
   1. Validate Compose manifests before rollout:
@@ -545,3 +545,47 @@ Before running `docker compose up -d` (or `docker compose --profile turn up -d`)
      ```
   3. Roll back a faulty release by checking out the previously known-good git tag/commit (keeping host `.env` and `coturn` secrets intact), rebuilding and restarting containers (`docker compose -f docker-compose.prod.yml up -d --build` or `docker compose --profile turn up -d --build`), and confirming `GET /health` (`200 OK`) and `GET /ready` (`200 OK`) recover. Because rooms are ephemeral and in-memory, rollback requires no database migrations.
 * **Serialized CI Deploys and Build-Context Hygiene**: `.github/workflows/deploy.yml` enables `workflow_dispatch` alongside `main` pushes, sets `concurrency` (`group: deploy-production`, `cancel-in-progress: false`) so concurrent merges queue sequentially instead of launching colliding `docker compose up -d --build` sessions, sets `script_stop: true` with `git pull --ff-only origin main` and `--remove-orphans`, and relies on `client/.dockerignore`, `server/.dockerignore`, and `PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1` in `client/Dockerfile` to keep container build contexts minimal and secret-free.
+
+### 6.3. Production Coturn, Reverse Proxy, Firewall, and Smoke-Test Runbook
+
+1. **Direct-DNS Requirement for TURN**:
+   * The TURN hostname (or shared app/TURN hostname `<your-domain>`) MUST resolve directly to `<VPS_PUBLIC_IP>` without orange-cloud HTTP proxying (for example Cloudflare proxy) because TURN requires UDP and non-HTTP ports. If the web app sits behind an HTTP proxy CDN, point TURN URLs to a separate DNS-only hostname (`turn.<your-domain>`) covered by the Coturn TLS certificate.
+2. **External Provider Firewall Policy**:
+   * On VPS platforms with an external hardware/cloud firewall (such as IONOS Firewall Policies), opening ports in host UFW/`iptables` alone is insufficient. Configure inbound allow rules for all sources:
+     * `3478/tcp` and `3478/udp` (STUN/TURN)
+     * `5349/tcp` (TURNS TLS, or `443/tcp` on a dedicated TURN IP)
+     * `49152-65535/udp` (Coturn media relay port range)
+   * Note that provider dashboards can update asynchronously (for example showing `Configuring` even after rules take effect). Always verify reachability from an external host (`nc -z` + a UDP STUN Binding probe) rather than relying solely on host checks.
+3. **TLS Symlink and Unix Permission Handling (Nginx Proxy Manager / Let's Encrypt)**:
+   * Never mount only `/etc/letsencrypt/live/<cert-lineage>` into `coturn`: `fullchain.pem` and `privkey.pem` inside `live/` are relative symlinks to `../../archive/...` that break when the parent directory is absent.
+   * Because `coturn/coturn:4.6-alpine` runs as non-root UID `65534` / GID `65533`, mounting the full Nginx Proxy Manager Let's Encrypt volume root can also fail directory traversal permissions (`cert`/`key` unreadable -> TLS listener fails to start).
+   * Instead, dereference (`cp -L`) `fullchain.pem` and `privkey.pem` into `${TURN_CERTS_DIR:-./coturn/certs}`, grant the Coturn process group read access to `fullchain.pem`, restrict `privkey.pem` exclusively to UID `65534` (`chmod 600` owned by `65534:65533`), and mount that directory read-only at `/etc/coturn/certs:ro`.
+4. **Automated Certificate Sync Timer**:
+   * Refresh dereferenced Coturn certificates automatically via a `systemd` service and timer (on boot and every 6 hours) parameterized with a configurable certificate lineage (`<cert-lineage>`, never hard-coded in repository files). Restart `shipri-turn` only when certificate bytes actually change.
+5. **Reverse-Proxy, Docker DNS, and `TRUST_PROXY` Requirements**:
+   * In Nginx Proxy Manager (Topology A), enable WebSocket upgrades (`allow_websocket_upgrade=true`); otherwise `/health` returns `200` while Socket.IO WebSocket handshakes fail with HTTP `400`.
+   * `client/nginx.conf` proxies `/health`, `/ready`, and `/socket.io/` to the unique container name `http://shipri-server:5001` (not generic `server:5001`), preventing Docker DNS collisions with unrelated containers on the shared external `nginx-proxy` network.
+   * Keep `shipri-client` persistently attached to both `shipri-network` and external `nginx-proxy` in `docker-compose.prod.yml` rather than via one-off `docker network connect` commands that are lost on container recreate.
+   * Set `TRUST_PROXY=2` when traffic traverses the two-hop chain `Nginx Proxy Manager -> shipri-client -> shipri-server` (use `1` for a single proxy hop in front of `shipri-server`).
+6. **Production Verification & Smoke-Test Caveat**:
+   * `shipri-server` intentionally installs with `npm ci --omit=dev`, so `socket.io-client` used by `server/src/smoke-check.js` is excluded from the production server image. Never weaken the production image with dev dependencies just to run diagnostics; run the smoke CLI from a development host or a disposable Node container with `npm ci`:
+     ```bash
+     SMOKE_BASE_URL=https://<your-domain> \
+     SMOKE_ORIGIN=https://<your-domain> \
+     SMOKE_REQUIRE_TURN=true \
+     npm --prefix server run smoke:staging
+     ```
+   * Standard host verification checklist after any deployment, firewall, or certificate change:
+     ```bash
+     cd /root/containers/shipri
+     docker compose -f docker-compose.prod.yml config -q
+     docker compose -f docker-compose.prod.yml ps
+     docker logs --tail=80 shipri-turn
+     curl -fsS https://<your-domain>/health
+     curl -fsS https://<your-domain>/ready
+     ss -tulpn | grep -E ':(3478|5349)\s'
+     openssl s_client -connect 127.0.0.1:5349 -servername <your-domain> -verify_return_error -brief </dev/null
+     ```
+     Confirm external reachability (`nc -z -G 8 <VPS_PUBLIC_IP> 3478` / `5349` on macOS or `nc -z -w 8 ...` on Linux) and a UDP STUN Binding probe to `<VPS_PUBLIC_IP>:3478`. Expected smoke output: `[PASS] ... (health=ok, roomsCount=0, transport=websocket, roomId=ship-xxxx, stun=2, turn=3)`.
+7. **Strict No-Secret Policy**:
+   * Store `TURN_SHARED_SECRET` strictly in the host `.env` file (`chmod 600`) generated with `openssl rand -base64 32`. Never paste `.env` contents, `TURN_SHARED_SECRET`, TLS private keys, or `docker inspect` environment dumps into git commits, documentation, logs, or issue comments.
