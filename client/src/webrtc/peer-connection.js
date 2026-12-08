@@ -33,15 +33,17 @@ function createInitialSelectedPath() {
   };
 }
 
-function inspectSelectedPath(statsReport) {
+export function inspectSelectedPath(statsReport) {
   if (!statsReport || typeof statsReport.forEach !== 'function') {
     return createInitialSelectedPath();
   }
 
   const candidates = new Map();
+  const pairsById = new Map();
+  let selectedPairIdFromTransport = null;
   let selectedPair = null;
 
-  statsReport.forEach((stat) => {
+  statsReport.forEach((stat, key) => {
     if (!isPlainObject(stat)) {
       return;
     }
@@ -49,28 +51,36 @@ function inspectSelectedPath(statsReport) {
       stat.type === 'local-candidate' ||
       stat.type === 'remote-candidate'
     ) {
-      if (typeof stat.id === 'string') {
-        candidates.set(stat.id, stat.candidateType ?? null);
+      const candidateId = typeof stat.id === 'string' ? stat.id : key;
+      if (candidateId) {
+        const candidateType =
+          typeof stat.candidateType === 'string'
+            ? stat.candidateType.trim().toLowerCase()
+            : null;
+        candidates.set(candidateId, candidateType || null);
       }
       return;
     }
+    if (stat.type === 'transport' && typeof stat.selectedCandidatePairId === 'string') {
+      selectedPairIdFromTransport = stat.selectedCandidatePairId;
+      return;
+    }
     if (stat.type === 'candidate-pair') {
-      if (stat.selected === true || (stat.nominated === true && stat.state === 'succeeded')) {
+      const pairId = typeof stat.id === 'string' ? stat.id : key;
+      if (pairId) {
+        pairsById.set(pairId, stat);
+      }
+      if (
+        stat.selected === true ||
+        (stat.nominated === true && stat.state === 'succeeded')
+      ) {
         selectedPair = stat;
       }
     }
   });
 
-  // Also support Map entries keyed by candidate id when stat.id is omitted
-  if (candidates.size === 0 && typeof statsReport.entries === 'function') {
-    for (const [id, stat] of statsReport.entries()) {
-      if (
-        isPlainObject(stat) &&
-        (stat.type === 'local-candidate' || stat.type === 'remote-candidate')
-      ) {
-        candidates.set(id, stat.candidateType ?? null);
-      }
-    }
+  if (!selectedPair && selectedPairIdFromTransport) {
+    selectedPair = pairsById.get(selectedPairIdFromTransport) ?? null;
   }
 
   if (!selectedPair) {
@@ -84,6 +94,12 @@ function inspectSelectedPath(statsReport) {
     return {
       mode: 'relay',
       relayed: true,
+    };
+  }
+  if (localType === 'host' && remoteType === 'host') {
+    return {
+      mode: 'local_lan',
+      relayed: false,
     };
   }
   if (localType || remoteType) {
@@ -295,6 +311,9 @@ export function createPeerConnectionManager(options = {}) {
       if (disposed || expectedGen !== generation) {
         staleEventsIgnored += 1;
         return;
+      }
+      if (activeConnection && selectedPath.mode === 'unknown') {
+        void refreshSelectedPath(activeConnection, expectedGen);
       }
       if (typeof onChannelOpen === 'function') {
         onChannelOpen(label, channel);

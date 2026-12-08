@@ -189,6 +189,10 @@ export default function RoomBoardApp({ controller, initialState } = {}) {
             <div className="relay-pill" aria-label="TURN relay active">
               TURN Relay (throughput may be capped)
             </div>
+          ) : uiState.roomId && uiState.peerReady && uiState.selectedPath?.mode === 'local_lan' ? (
+            <div className="lan-pill" aria-label="Local LAN peer connection">
+              Local LAN P2P
+            </div>
           ) : uiState.roomId && uiState.peerReady ? (
             <div className="direct-pill" aria-label="Direct peer connection">
               Direct P2P
