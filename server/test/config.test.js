@@ -3,6 +3,9 @@ import { afterEach, describe, expect, test } from 'vitest';
 import {
   DEFAULT_ALLOWED_ORIGINS,
   DEFAULT_MAX_ROOMS,
+  DEFAULT_NEARBY_JOIN_RATE_LIMIT_MAX,
+  DEFAULT_NEARBY_JOIN_RATE_LIMIT_WINDOW_MS,
+  DEFAULT_NEARBY_MAX_ROOMS_PER_GROUP,
   DEFAULT_NODE_ENV,
   DEFAULT_PORT,
   DEFAULT_ROOM_CLEANUP_INTERVAL_MS,
@@ -64,6 +67,9 @@ describe('loadConfig', () => {
       roomCleanupIntervalMs: DEFAULT_ROOM_CLEANUP_INTERVAL_MS,
       roomCreateRateLimitMax: DEFAULT_ROOM_CREATE_RATE_LIMIT_MAX,
       roomCreateRateLimitWindowMs: DEFAULT_ROOM_CREATE_RATE_LIMIT_WINDOW_MS,
+      nearbyMaxRoomsPerGroup: DEFAULT_NEARBY_MAX_ROOMS_PER_GROUP,
+      nearbyJoinRateLimitMax: DEFAULT_NEARBY_JOIN_RATE_LIMIT_MAX,
+      nearbyJoinRateLimitWindowMs: DEFAULT_NEARBY_JOIN_RATE_LIMIT_WINDOW_MS,
       stunUrls: DEFAULT_STUN_URLS,
       turnUrls: DEFAULT_TURN_URLS,
       turnCredentialTtlSeconds: DEFAULT_TURN_CREDENTIAL_TTL_SECONDS,
@@ -97,6 +103,9 @@ describe('loadConfig', () => {
       ROOM_CLEANUP_INTERVAL_MS: '30000',
       ROOM_CREATE_RATE_LIMIT_MAX: '15',
       ROOM_CREATE_RATE_LIMIT_WINDOW_MS: '120000',
+      NEARBY_MAX_ROOMS_PER_GROUP: '12',
+      NEARBY_JOIN_RATE_LIMIT_MAX: '20',
+      NEARBY_JOIN_RATE_LIMIT_WINDOW_MS: '90000',
       STUN_URLS:
         ' stun:stun.l.google.com:19302 , stun:stun1.l.google.com:19302, stun:stun.l.google.com:19302 ',
       TURN_URLS:
@@ -118,6 +127,9 @@ describe('loadConfig', () => {
       roomCleanupIntervalMs: 30_000,
       roomCreateRateLimitMax: 15,
       roomCreateRateLimitWindowMs: 120_000,
+      nearbyMaxRoomsPerGroup: 12,
+      nearbyJoinRateLimitMax: 20,
+      nearbyJoinRateLimitWindowMs: 90_000,
       stunUrls: [
         'stun:stun.l.google.com:19302',
         'stun:stun1.l.google.com:19302',
@@ -198,6 +210,18 @@ describe('loadConfig', () => {
     expect(() =>
       loadConfig({ ROOM_CREATE_RATE_LIMIT_WINDOW_MS: '-5' }),
     ).toThrow(/Invalid ROOM_CREATE_RATE_LIMIT_WINDOW_MS configuration/i);
+    expect(() => loadConfig({ NEARBY_MAX_ROOMS_PER_GROUP: '0' })).toThrow(
+      /Invalid NEARBY_MAX_ROOMS_PER_GROUP configuration/i,
+    );
+    expect(() => loadConfig({ NEARBY_MAX_ROOMS_PER_GROUP: '2000' })).toThrow(
+      /Invalid NEARBY_MAX_ROOMS_PER_GROUP configuration/i,
+    );
+    expect(() => loadConfig({ NEARBY_JOIN_RATE_LIMIT_MAX: '0' })).toThrow(
+      /Invalid NEARBY_JOIN_RATE_LIMIT_MAX configuration/i,
+    );
+    expect(() =>
+      loadConfig({ NEARBY_JOIN_RATE_LIMIT_WINDOW_MS: '-10' }),
+    ).toThrow(/Invalid NEARBY_JOIN_RATE_LIMIT_WINDOW_MS configuration/i);
     expect(() => loadConfig({ TURN_CREDENTIAL_TTL_SECONDS: '30' })).toThrow(
       /Invalid TURN_CREDENTIAL_TTL_SECONDS configuration/i,
     );
@@ -272,6 +296,9 @@ describe('createSignalingServer configuration', () => {
       roomCleanupIntervalMs: DEFAULT_ROOM_CLEANUP_INTERVAL_MS,
       roomCreateRateLimitMax: DEFAULT_ROOM_CREATE_RATE_LIMIT_MAX,
       roomCreateRateLimitWindowMs: DEFAULT_ROOM_CREATE_RATE_LIMIT_WINDOW_MS,
+      nearbyMaxRoomsPerGroup: DEFAULT_NEARBY_MAX_ROOMS_PER_GROUP,
+      nearbyJoinRateLimitMax: DEFAULT_NEARBY_JOIN_RATE_LIMIT_MAX,
+      nearbyJoinRateLimitWindowMs: DEFAULT_NEARBY_JOIN_RATE_LIMIT_WINDOW_MS,
       turnUrls: DEFAULT_TURN_URLS,
       turnCredentialTtlSeconds: DEFAULT_TURN_CREDENTIAL_TTL_SECONDS,
       requireTurn: false,
