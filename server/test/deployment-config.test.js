@@ -111,4 +111,43 @@ describe('BE-5 reproducible Docker and deployment configuration', () => {
       'SHIPRI_ROBOTS_HEADER=${SHIPRI_ROBOTS_HEADER:-noindex, nofollow}',
     );
   });
+
+  test('serializes production deploy workflow runs and excludes build bloat via dockerignore', () => {
+    const deployWorkflow = readRepoFile('.github/workflows/deploy.yml');
+    const clientDockerfile = readRepoFile('client/Dockerfile');
+    const clientDockerignore = readRepoFile('client/.dockerignore');
+    const serverDockerignore = readRepoFile('server/.dockerignore');
+
+    expect(deployWorkflow).toContain('workflow_dispatch:');
+    expect(deployWorkflow).toMatch(
+      /concurrency:\s*\n\s*group:\s*deploy-production\s*\n\s*cancel-in-progress:\s*false/,
+    );
+    expect(deployWorkflow).toContain('script_stop: true');
+    expect(deployWorkflow).toContain('git pull --ff-only origin main');
+    expect(deployWorkflow).toContain(
+      'docker compose -f docker-compose.prod.yml up -d --build --remove-orphans',
+    );
+
+    expect(clientDockerfile).toContain('ENV PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1');
+
+    for (const entry of [
+      'node_modules',
+      'dist',
+      'test',
+      'e2e',
+      'test-results',
+      'playwright-report',
+      '.env',
+    ]) {
+      expect(clientDockerignore).toMatch(
+        new RegExp(`^${entry.replace('.', '\\.')}$`, 'm'),
+      );
+    }
+
+    for (const entry of ['node_modules', 'test', '.env']) {
+      expect(serverDockerignore).toMatch(
+        new RegExp(`^${entry.replace('.', '\\.')}$`, 'm'),
+      );
+    }
+  });
 });
