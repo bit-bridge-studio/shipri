@@ -185,3 +185,136 @@ export function createRoomCreateRateLimiter({
     clear,
   };
 }
+
+/**
+ * Creates an in-memory per-IP room:join rate limiter with failed-probe cooldown throttling.
+ */
+export function createRoomJoinRateLimiter({
+  maxAttempts,
+  windowMs,
+  failedProbeThreshold = 5,
+  failedProbeCooldownMs = 120_000,
+  now = () => Date.now(),
+}) {
+  const buckets = new Map();
+
+  function getOrCreateBucket(key, timestamp) {
+    let bucket = buckets.get(key);
+    if (!bucket) {
+      bucket = {
+        count: 0,
+        windowResetAt: timestamp + windowMs,
+        notFoundCount: 0,
+        cooldownUntil: 0,
+      };
+      buckets.set(key, bucket);
+    }
+    return bucket;
+  }
+
+  function consume(clientIp) {
+    const key = normalizeIp(clientIp);
+    const timestamp = now();
+    const bucket = getOrCreateBucket(key, timestamp);
+
+    if (bucket.cooldownUntil > 0 && timestamp < bucket.cooldownUntil) {
+      return {
+        allowed: false,
+        reason: 'cooldown',
+        cooldownActive: true,
+        remaining: 0,
+        resetAt: bucket.cooldownUntil,
+      };
+    }
+
+    if (bucket.cooldownUntil > 0 && timestamp >= bucket.cooldownUntil) {
+      bucket.cooldownUntil = 0;
+      bucket.notFoundCount = 0;
+    }
+
+    if (timestamp >= bucket.windowResetAt) {
+      bucket.count = 1;
+      bucket.windowResetAt = timestamp + windowMs;
+    } else {
+      bucket.count += 1;
+    }
+
+    const allowed = bucket.count <= maxAttempts;
+    return {
+      allowed,
+      ...(allowed ? {} : { reason: 'rate_limit' }),
+      cooldownActive: false,
+      remaining: Math.max(0, maxAttempts - bucket.count),
+      resetAt: bucket.windowResetAt,
+    };
+  }
+
+  function recordNotFound(clientIp) {
+    const key = normalizeIp(clientIp);
+    const timestamp = now();
+    const bucket = getOrCreateBucket(key, timestamp);
+
+    if (bucket.cooldownUntil > 0 && timestamp >= bucket.cooldownUntil) {
+      bucket.cooldownUntil = 0;
+      bucket.notFoundCount = 0;
+    }
+
+    bucket.notFoundCount += 1;
+    let cooldownTriggered = false;
+    if (bucket.notFoundCount >= failedProbeThreshold) {
+      bucket.cooldownUntil = timestamp + failedProbeCooldownMs;
+      cooldownTriggered = true;
+    }
+
+    return {
+      notFoundCount: bucket.notFoundCount,
+      cooldownTriggered,
+      cooldownUntil: bucket.cooldownUntil,
+    };
+  }
+
+  function recordSuccess(clientIp) {
+    const key = normalizeIp(clientIp);
+    const bucket = buckets.get(key);
+    if (!bucket) {
+      return;
+    }
+    bucket.notFoundCount = 0;
+    bucket.cooldownUntil = 0;
+  }
+
+  function purgeExpired() {
+    const timestamp = now();
+    let purged = 0;
+
+    for (const [key, bucket] of buckets.entries()) {
+      const windowExpired = timestamp >= bucket.windowResetAt;
+      const cooldownExpired =
+        bucket.cooldownUntil === 0 || timestamp >= bucket.cooldownUntil;
+      if (windowExpired && cooldownExpired) {
+        buckets.delete(key);
+        purged += 1;
+      }
+    }
+
+    return purged;
+  }
+
+  function size() {
+    return buckets.size;
+  }
+
+  function clear() {
+    buckets.clear();
+  }
+
+  return {
+    buckets,
+    consume,
+    recordNotFound,
+    recordSuccess,
+    purgeExpired,
+    size,
+    clear,
+  };
+}
