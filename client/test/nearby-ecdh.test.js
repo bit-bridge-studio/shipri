@@ -27,6 +27,54 @@ function createDeterministicBytes(length, seed = 23) {
   return bytes;
 }
 
+function createDeferred() {
+  let resolve;
+  let reject;
+  const promise = new Promise((res, rej) => {
+    resolve = res;
+    reject = rej;
+  });
+  return { promise, resolve, reject };
+}
+
+function createControlledSubtle() {
+  const realSubtle = globalThis.crypto.subtle;
+  const generateGate = { nextDeferred: null };
+  const hkdfGate = { nextDeferred: null, lastBuffer: null };
+
+  return {
+    generateGate,
+    hkdfGate,
+    subtle: {
+      async generateKey(...args) {
+        const result = await realSubtle.generateKey(...args);
+        if (generateGate.nextDeferred) {
+          const gate = generateGate.nextDeferred;
+          generateGate.nextDeferred = null;
+          await gate.promise;
+        }
+        return result;
+      },
+      exportKey(...args) {
+        return realSubtle.exportKey(...args);
+      },
+      importKey(...args) {
+        return realSubtle.importKey(...args);
+      },
+      async deriveBits(algorithm, baseKey, length) {
+        const bits = await realSubtle.deriveBits(algorithm, baseKey, length);
+        if (algorithm?.name === 'HKDF' && hkdfGate.nextDeferred) {
+          const gate = hkdfGate.nextDeferred;
+          hkdfGate.nextDeferred = null;
+          hkdfGate.lastBuffer = bits;
+          await gate.promise;
+        }
+        return bits;
+      },
+    },
+  };
+}
+
 describe('Nearby ephemeral ECDH P-256 + HKDF-SHA256 key agreement (#137)', () => {
   it('generates non-extractable ephemeral ECDH P-256 keypairs and sanitized public JWKs', async () => {
     const keyPair = await generateNearbyEcdhKeyPair();
@@ -304,6 +352,100 @@ describe('Nearby ephemeral ECDH P-256 + HKDF-SHA256 key agreement (#137)', () =>
       lifecycle.reset();
       creatorSession.dispose();
       joinerSession.dispose();
+    }
+  });
+
+  it('invalidates and rejects in-flight start() calls when clear() or dispose() runs before key generation resolves', async () => {
+    // 1. start() interrupted by clear()
+    const { subtle, generateGate } = createControlledSubtle();
+    const session = createNearbyEcdhSession({ subtle });
+    const pendingClearGate = createDeferred();
+    generateGate.nextDeferred = pendingClearGate;
+
+    const startPromise = session.start();
+    session.clear();
+    pendingClearGate.resolve();
+
+    await expect(startPromise).rejects.toThrow(/cleared|disposed/i);
+    expect(session.hasActiveKeyPair()).toBe(false);
+    expect(session.getPublicKeyJwk()).toBeNull();
+
+    // 2. Overlapping start() #1 -> start() #2 does not let #1 overwrite #2
+    const overlapGate1 = createDeferred();
+    generateGate.nextDeferred = overlapGate1;
+    const staleStartPromise = session.start();
+    const freshStartPromise = session.start();
+    const freshResult = await freshStartPromise;
+    overlapGate1.resolve();
+
+    await expect(staleStartPromise).rejects.toThrow(/cleared|disposed/i);
+    expect(session.hasActiveKeyPair()).toBe(true);
+    expect(session.getPublicKeyJwk()).toEqual(freshResult.publicKeyJwk);
+
+    // 3. start() interrupted by dispose()
+    const pendingDisposeGate = createDeferred();
+    generateGate.nextDeferred = pendingDisposeGate;
+    const disposedStartPromise = session.start();
+    session.dispose();
+    pendingDisposeGate.resolve();
+
+    await expect(disposedStartPromise).rejects.toThrow(/cleared|disposed/i);
+    expect(session.hasActiveKeyPair()).toBe(false);
+    expect(session.getPublicKeyJwk()).toBeNull();
+  });
+
+  it('invalidates in-flight complete() calls on clear() or dispose() and wipes newly derived bytes before rejecting', async () => {
+    const peerPair = await generateNearbyEcdhKeyPair();
+
+    // 1. complete() interrupted by dispose()
+    {
+      const { subtle, hkdfGate } = createControlledSubtle();
+      const session = createNearbyEcdhSession({ subtle });
+      await session.start();
+
+      const pendingDerive = createDeferred();
+      hkdfGate.nextDeferred = pendingDerive;
+      const completePromise = session.complete({
+        roomId: 'ship-c0de',
+        peerPublicKeyJwk: peerPair.publicKeyJwk,
+      });
+
+      // Wait until deriveBits is awaiting our deferred gate
+      await new Promise((r) => setTimeout(r, 15));
+      session.dispose();
+      pendingDerive.resolve();
+
+      await expect(completePromise).rejects.toThrow(/cleared|disposed/i);
+      expect(hkdfGate.lastBuffer).not.toBeNull();
+      expect(
+        new Uint8Array(hkdfGate.lastBuffer).every((byte) => byte === 0),
+      ).toBe(true);
+      expect(session.hasActiveKeyPair()).toBe(false);
+    }
+
+    // 2. complete() interrupted by clear()
+    {
+      const { subtle, hkdfGate } = createControlledSubtle();
+      const session = createNearbyEcdhSession({ subtle });
+      await session.start();
+
+      const pendingDerive = createDeferred();
+      hkdfGate.nextDeferred = pendingDerive;
+      const completePromise = session.complete({
+        roomId: 'ship-f00d',
+        peerPublicKeyJwk: peerPair.publicKeyJwk,
+      });
+
+      await new Promise((r) => setTimeout(r, 15));
+      session.clear();
+      pendingDerive.resolve();
+
+      await expect(completePromise).rejects.toThrow(/cleared|disposed/i);
+      expect(hkdfGate.lastBuffer).not.toBeNull();
+      expect(
+        new Uint8Array(hkdfGate.lastBuffer).every((byte) => byte === 0),
+      ).toBe(true);
+      session.dispose();
     }
   });
 });
