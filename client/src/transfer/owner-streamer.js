@@ -8,10 +8,16 @@ import {
   isValidTransferId,
   validateControlMessage,
 } from '../crypto/control-codec.js';
+import {
+  CONSERVATIVE_FLOW_PROFILE,
+  normalizeFlowProfile,
+} from './flow-profile.js';
 
 export const CHUNK_SIZE_BYTES = FIXED_CHUNK_SIZE_BYTES;
-export const OWNER_CHANNEL_HIGH_WATER_MARK_BYTES = 1_048_576;
-export const OWNER_CHANNEL_LOW_WATER_MARK_BYTES = 262_144;
+export const OWNER_CHANNEL_HIGH_WATER_MARK_BYTES =
+  CONSERVATIVE_FLOW_PROFILE.ownerChannelHighWaterMarkBytes;
+export const OWNER_CHANNEL_LOW_WATER_MARK_BYTES =
+  CONSERVATIVE_FLOW_PROFILE.ownerChannelLowWaterMarkBytes;
 
 const TERMINAL_STATES = new Set(['completed', 'cancelled', 'failed']);
 
@@ -35,6 +41,7 @@ export function createOwnerChunkStreamer({
   sendControlMessage,
   startChunkIndex = 0,
   initialCreditOffset = 0,
+  flowProfile: providedFlowProfile,
   onStateChange,
   onError,
 } = {}) {
@@ -49,6 +56,11 @@ export function createOwnerChunkStreamer({
     throw new TypeError('Invalid owner streamer configuration parameters.');
   }
 
+  const activeFlowProfile = normalizeFlowProfile(providedFlowProfile);
+  const channelHighWaterMarkBytes =
+    activeFlowProfile.ownerChannelHighWaterMarkBytes;
+  const channelLowWaterMarkBytes =
+    activeFlowProfile.ownerChannelLowWaterMarkBytes;
   const totalChunks = fileSize === 0 ? 0 : Math.ceil(fileSize / CHUNK_SIZE_BYTES);
   let epoch = initialEpoch;
   let binaryChannel = initialBinaryChannel;
@@ -78,11 +90,11 @@ export function createOwnerChunkStreamer({
   }
 
   function isBufferedAmountHigh() {
-    return getBufferedAmount() >= OWNER_CHANNEL_HIGH_WATER_MARK_BYTES;
+    return getBufferedAmount() >= channelHighWaterMarkBytes;
   }
 
   function isBufferedAmountLow() {
-    return getBufferedAmount() <= OWNER_CHANNEL_LOW_WATER_MARK_BYTES;
+    return getBufferedAmount() <= channelLowWaterMarkBytes;
   }
 
   function getState() {
@@ -98,6 +110,7 @@ export function createOwnerChunkStreamer({
       maxPlaintextOffsetExclusive: creditTracker.maxPlaintextOffsetExclusive,
       lastCreditSequence: creditTracker.lastSequence,
       backpressured,
+      flowProfile: activeFlowProfile.profile,
       state,
       errorCode,
     });
@@ -130,7 +143,7 @@ export function createOwnerChunkStreamer({
       return;
     }
     try {
-      targetChannel.bufferedAmountLowThreshold = OWNER_CHANNEL_LOW_WATER_MARK_BYTES;
+      targetChannel.bufferedAmountLowThreshold = channelLowWaterMarkBytes;
     } catch {
       // Ignore read-only test mocks
     }
