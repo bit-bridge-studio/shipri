@@ -322,6 +322,9 @@ export function createRoomBoardController({
         ? 'Connected via TURN relay. Throughput may be capped by relay limits.'
         : 'TURN relay active. Waiting for encrypted channels.';
     }
+    if (connState.peerReady && connState.selectedPath?.mode === 'local_lan') {
+      return 'Encrypted Local LAN P2P connection ready.';
+    }
     if (connState.peerReady) {
       return 'Encrypted peer connection ready.';
     }
