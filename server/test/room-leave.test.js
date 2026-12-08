@@ -83,13 +83,13 @@ afterEach(async () => {
 
 describe('validateRoomLeavePayload', () => {
   test('accepts valid canonical roomId payload', () => {
-    expect(validateRoomLeavePayload({ roomId: 'ship-83a1' })).toEqual({
+    expect(validateRoomLeavePayload({ roomId: 'KA5C3' })).toEqual({
       ok: true,
-      roomId: 'ship-83a1',
+      roomId: 'KA5C3',
     });
   });
 
-  test.each([[null], [undefined], ['ship-83a1'], [[]], [123]])(
+  test.each([[null], [undefined], ['KA5C3'], [[]], [123]])(
     'rejects non-object payload %j with INVALID_PAYLOAD and no roomId',
     (payload) => {
       const result = validateRoomLeavePayload(payload);
@@ -101,18 +101,18 @@ describe('validateRoomLeavePayload', () => {
   );
 
   test('rejects unsupported top-level fields with INVALID_PAYLOAD and attaches valid roomId only', () => {
-    const snakeCase = validateRoomLeavePayload({ room_id: 'ship-83a1' });
+    const snakeCase = validateRoomLeavePayload({ room_id: 'KA5C3' });
     expect(snakeCase.ok).toBe(false);
     expect(snakeCase.error.code).toBe('INVALID_PAYLOAD');
     expect('roomId' in snakeCase.error).toBe(false);
 
     const extraWithValidId = validateRoomLeavePayload({
-      roomId: 'ship-83a1',
+      roomId: 'KA5C3',
       extra: true,
     });
     expect(extraWithValidId.ok).toBe(false);
     expect(extraWithValidId.error).toEqual({
-      roomId: 'ship-83a1',
+      roomId: 'KA5C3',
       code: 'INVALID_PAYLOAD',
       message: expect.any(String),
     });
@@ -398,11 +398,11 @@ describe('Socket.IO room:leave lifecycle', () => {
     const invalidPayload = await emitAndWait(
       peer,
       'room:leave',
-      { roomId: 'ship-83a1', extra: true },
+      { roomId: 'KA5C3', extra: true },
       'room:error',
     );
     expect(invalidPayload).toEqual({
-      roomId: 'ship-83a1',
+      roomId: 'KA5C3',
       code: 'INVALID_PAYLOAD',
       message: expect.any(String),
     });
@@ -419,11 +419,11 @@ describe('Socket.IO room:leave lifecycle', () => {
     const roomNotFound = await emitAndWait(
       peer,
       'room:leave',
-      { roomId: 'ship-9999' },
+      { roomId: 'KBBBB' },
       'room:error',
     );
     expect(roomNotFound).toEqual({
-      roomId: 'ship-9999',
+      roomId: 'KBBBB',
       code: 'ROOM_NOT_FOUND',
       message: expect.any(String),
     });

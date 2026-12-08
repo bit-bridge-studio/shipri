@@ -1,5 +1,7 @@
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import {
+  ROOM_ID_ALPHABET,
+  ROOM_ID_LENGTH,
   ROOM_ID_PATTERN,
   allocateUniqueRoomId,
   generateRoomId,
@@ -59,7 +61,15 @@ afterEach(async () => {
 });
 
 describe('room ID generation and validation', () => {
-  test('generateRoomId produces canonical ship-[a-f0-9]{4} IDs without Math.random', () => {
+  test('ROOM_ID_ALPHABET has 32 unambiguous uppercase characters without 0, O, 1, or I', () => {
+    expect(ROOM_ID_ALPHABET).toBe('23456789ABCDEFGHJKLMNPQRSTUVWXYZ');
+    expect(ROOM_ID_ALPHABET).toHaveLength(32);
+    expect(ROOM_ID_LENGTH).toBe(5);
+    expect(new Set(ROOM_ID_ALPHABET).size).toBe(32);
+    expect(ROOM_ID_ALPHABET).not.toMatch(/[0O1I]/);
+  });
+
+  test('generateRoomId produces canonical 5-character uppercase IDs without Math.random', () => {
     const mathRandomSpy = vi.spyOn(Math, 'random');
 
     for (let i = 0; i < 20; i += 1) {
@@ -69,26 +79,26 @@ describe('room ID generation and validation', () => {
     expect(mathRandomSpy).not.toHaveBeenCalled();
   });
 
-  test('generateRoomId requests 2 bytes from injected CSPRNG and formats hex', () => {
-    const customRandomBytes = vi.fn(() => Buffer.from([0x0a, 0xbc]));
+  test('generateRoomId requests 5 bytes from injected CSPRNG and maps 5-bit indices without modulo bias', () => {
+    const customRandomBytes = vi.fn(() => Buffer.from([0, 31, 32, 63, 10]));
 
-    expect(generateRoomId(customRandomBytes)).toBe('ship-0abc');
-    expect(customRandomBytes).toHaveBeenCalledWith(2);
+    expect(generateRoomId(customRandomBytes)).toBe('2Z2ZC');
+    expect(customRandomBytes).toHaveBeenCalledWith(5);
   });
 
   test('allocateUniqueRoomId retries colliding IDs and returns the first unused ID', () => {
-    const activeRooms = new Map([['ship-aaaa', {}], ['ship-bbbb', {}]]);
+    const activeRooms = new Map([['AAAAA', {}], ['BBBBB', {}]]);
     const createId = vi
       .fn()
-      .mockReturnValueOnce('ship-aaaa')
-      .mockReturnValueOnce('ship-bbbb')
-      .mockReturnValueOnce('ship-83a1');
+      .mockReturnValueOnce('AAAAA')
+      .mockReturnValueOnce('BBBBB')
+      .mockReturnValueOnce('K7M9P');
 
-    expect(allocateUniqueRoomId(activeRooms, createId)).toBe('ship-83a1');
+    expect(allocateUniqueRoomId(activeRooms, createId)).toBe('K7M9P');
     expect(createId).toHaveBeenCalledTimes(3);
   });
 
-  test.each(['ship-0000', 'ship-83a1', 'ship-ffff'])(
+  test.each(['22222', 'K7M9P', 'ZZZZZ', 'A2B3C'])(
     'isValidRoomId returns true for canonical ID %j',
     (roomId) => {
       expect(isValidRoomId(roomId)).toBe(true);
@@ -100,20 +110,23 @@ describe('room ID generation and validation', () => {
     null,
     123,
     '',
-    'ship-123',
-    'ship-12345',
-    'ship-ABCD',
-    'ship-zzzz',
-    'room-83a1',
-    'ship-83a1/../../etc',
-    'ship-83a1; DROP TABLE rooms;',
+    'K7M9',
+    'K7M9PQ',
+    'k7m9p',
+    '0AAAA',
+    'OAAAA',
+    '1AAAA',
+    'IAAAA',
+    'ship-83a1',
+    'K7M9P/../../etc',
+    'K7M9P; DROP TABLE rooms;',
   ])('isValidRoomId returns false for malformed value %j', (roomId) => {
     expect(isValidRoomId(roomId)).toBe(false);
   });
 });
 
 describe('payload validation', () => {
-  test.each([null, undefined, 'ship-83a1', []])(
+  test.each([null, undefined, 'K7M9P', []])(
     'validateRoomJoinPayload rejects non-object payload %j with INVALID_PAYLOAD',
     (payload) => {
       const result = validateRoomJoinPayload(payload);
@@ -124,8 +137,8 @@ describe('payload validation', () => {
   );
 
   test.each([
-    { room_id: 'ship-83a1' },
-    { roomId: 'ship-83a1', extra: true },
+    { room_id: 'K7M9P' },
+    { roomId: 'K7M9P', extra: true },
   ])(
     'validateRoomJoinPayload rejects unsupported top-level fields %j with INVALID_PAYLOAD',
     (payload) => {
@@ -139,8 +152,10 @@ describe('payload validation', () => {
     {},
     { roomId: '' },
     { roomId: 123 },
-    { roomId: 'ship-XYZ' },
-    { roomId: 'ship-12345' },
+    { roomId: 'ship-83a1' },
+    { roomId: 'K7M9' },
+    { roomId: 'k7m9p' },
+    { roomId: '0AAAA' },
   ])(
     'validateRoomJoinPayload rejects invalid roomId %j with INVALID_ROOM_ID and no roomId',
     (payload) => {
@@ -154,10 +169,10 @@ describe('payload validation', () => {
   test.each([
     null,
     undefined,
-    'ship-83a1',
+    'K7M9P',
     [],
-    { room_id: 'ship-83a1', signalData: { type: 'offer' } },
-    { roomId: 'ship-83a1', signalData: { type: 'offer' }, extra: true },
+    { room_id: 'K7M9P', signalData: { type: 'offer' } },
+    { roomId: 'K7M9P', signalData: { type: 'offer' }, extra: true },
   ])(
     'validateSignalForwardPayload rejects malformed envelope %j with INVALID_PAYLOAD',
     (payload) => {
@@ -169,14 +184,14 @@ describe('payload validation', () => {
 
   test('validateSignalForwardPayload rejects missing or non-object signalData with INVALID_PAYLOAD', () => {
     for (const payload of [
-      { roomId: 'ship-83a1' },
-      { roomId: 'ship-83a1', signalData: null },
-      { roomId: 'ship-83a1', signalData: 'sdp' },
+      { roomId: 'K7M9P' },
+      { roomId: 'K7M9P', signalData: null },
+      { roomId: 'K7M9P', signalData: 'sdp' },
     ]) {
       const result = validateSignalForwardPayload(payload);
       expect(result.ok).toBe(false);
       expect(result.error.code).toBe('INVALID_PAYLOAD');
-      expect(result.error.roomId).toBe('ship-83a1');
+      expect(result.error.roomId).toBe('K7M9P');
     }
 
     const invalidRoomAndSignal = validateSignalForwardPayload({
@@ -190,7 +205,7 @@ describe('payload validation', () => {
 
   test('validateSignalForwardPayload rejects invalid roomId with INVALID_ROOM_ID', () => {
     const result = validateSignalForwardPayload({
-      roomId: 'ship-ZZZZ',
+      roomId: '0OOOO',
       signalData: { type: 'offer' },
     });
     expect(result.ok).toBe(false);
@@ -200,7 +215,7 @@ describe('payload validation', () => {
 });
 
 describe('Socket.IO room ID and payload validation integration', () => {
-  test('room:create emits a canonical ship-[a-f0-9]{4} roomId', async () => {
+  test('room:create emits a canonical 5-character uppercase roomId', async () => {
     const server = await startIsolatedServer();
     const client = await createSocketClient(server.baseUrl);
     clients.add(client);
@@ -211,11 +226,14 @@ describe('Socket.IO room ID and payload validation integration', () => {
 
   test.each([
     '',
-    'ship-XYZ',
-    'ship-12345',
+    'ship-83a1',
+    'K7M9',
+    'K7M9PQ',
+    'k7m9p',
+    '0AAAA',
     123,
-    'ship-83a1/../../etc',
-    'ship-83a1; DROP TABLE rooms;',
+    'K7M9P/../../etc',
+    'K7M9P; DROP TABLE rooms;',
   ])(
     'room:join rejects malformed roomId %j with INVALID_ROOM_ID',
     async (roomId) => {
@@ -234,7 +252,7 @@ describe('Socket.IO room ID and payload validation integration', () => {
     },
   );
 
-  test.each([null, 'ship-83a1', { room_id: 'ship-83a1' }])(
+  test.each([null, 'K7M9P', { room_id: 'K7M9P' }])(
     'room:join rejects invalid payload %j with INVALID_PAYLOAD',
     async (payload) => {
       const server = await startIsolatedServer();
@@ -254,7 +272,7 @@ describe('Socket.IO room ID and payload validation integration', () => {
     const invalidRoomError = await emitAndWait(
       client,
       'signal:forward',
-      { roomId: 'ship-ZZZZ', signalData: { type: 'offer' } },
+      { roomId: '0OOOO', signalData: { type: 'offer' } },
       'room:error',
     );
     expect(invalidRoomError.code).toBe('INVALID_ROOM_ID');
@@ -263,10 +281,10 @@ describe('Socket.IO room ID and payload validation integration', () => {
     const invalidSignalError = await emitAndWait(
       client,
       'signal:forward',
-      { roomId: 'ship-83a1', signalData: 'raw-sdp' },
+      { roomId: 'K7M9P', signalData: 'raw-sdp' },
       'room:error',
     );
     expect(invalidSignalError.code).toBe('INVALID_PAYLOAD');
-    expect(invalidSignalError.roomId).toBe('ship-83a1');
+    expect(invalidSignalError.roomId).toBe('K7M9P');
   });
 });

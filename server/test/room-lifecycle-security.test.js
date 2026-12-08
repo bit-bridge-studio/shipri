@@ -129,7 +129,7 @@ describe('secure full backend room lifecycle (REQUIRE_ROOM_AUTH=true)', () => {
     creator.emit('room:create', { authVerifier });
     const created = await createdPromise;
 
-    expect(created.roomId).toMatch(/^ship-[a-f0-9]{4}$/);
+    expect(created.roomId).toMatch(/^[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{5}$/);
     expect(created.negotiationDuty).toBe('offerer');
     expect(server.activeRooms.get(created.roomId).authVerifierHash).toHaveLength(
       32,

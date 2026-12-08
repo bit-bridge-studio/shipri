@@ -126,12 +126,12 @@ describe('validateSignalForwardPayload opaque signalData guarantee', () => {
     });
 
     const result = validateSignalForwardPayload({
-      roomId: 'ship-83a1',
+      roomId: 'KA5C3',
       signalData: strictProxy,
     });
 
     expect(result.ok).toBe(true);
-    expect(result.roomId).toBe('ship-83a1');
+    expect(result.roomId).toBe('KA5C3');
     expect(result.signalData).toBe(strictProxy);
   });
 });
@@ -507,7 +507,7 @@ describe('Socket.IO signal:forward relay authorization and error handling', () =
     const { peerA, created } = await createTwoPeerRoom(server);
     const outsider = await connectClient(server.baseUrl);
     const unusedRoomId =
-      created.roomId === 'ship-0000' ? 'ship-0001' : 'ship-0000';
+      created.roomId === 'K2222' ? 'K2223' : 'K2222';
 
     const initialSnapshot = snapshotServerState(server);
 
@@ -526,7 +526,7 @@ describe('Socket.IO signal:forward relay authorization and error handling', () =
     for (const payload of [
       null,
       undefined,
-      'ship-83a1',
+      'KA5C3',
       [],
       123,
       { room_id: created.roomId, signalData: { type: 'offer' } },
@@ -603,7 +603,7 @@ describe('Socket.IO signal:forward relay authorization and error handling', () =
       'room:created',
     );
     const unusedRoomId =
-      waitingRoom.roomId === 'ship-0000' ? 'ship-0001' : 'ship-0000';
+      waitingRoom.roomId === 'K2222' ? 'K2223' : 'K2222';
 
     const payloadOverInvalidRoomId = await emitAndWait(
       outsider,
