@@ -116,6 +116,10 @@ export function createRoomStore({
       roomId,
       peers: [peer],
       authVerifierHash,
+      discoverable: false,
+      nearbyGroupId: null,
+      lastNearbyGroupId: null,
+      creatorPublicKeyJwk: null,
       createdAt: timestamp,
       lastActivityAt: timestamp,
       expiresAt,
@@ -165,6 +169,68 @@ export function createRoomStore({
     };
   }
 
+  function setRoomDiscoverable(
+    room,
+    { discoverable, groupId = null, creatorPublicKeyJwk = null },
+  ) {
+    if (discoverable) {
+      room.discoverable = true;
+      room.nearbyGroupId = groupId;
+      room.lastNearbyGroupId = groupId;
+      room.creatorPublicKeyJwk = creatorPublicKeyJwk;
+      return;
+    }
+
+    room.discoverable = false;
+    room.nearbyGroupId = null;
+    room.lastNearbyGroupId = null;
+    room.creatorPublicKeyJwk = null;
+  }
+
+  function clearRoomDiscoverable(room, { preserveLastGroup = false } = {}) {
+    const previousGroupId = room.discoverable ? room.nearbyGroupId : null;
+    room.discoverable = false;
+    room.nearbyGroupId = null;
+    room.creatorPublicKeyJwk = null;
+    room.lastNearbyGroupId = preserveLastGroup ? previousGroupId : null;
+    return previousGroupId;
+  }
+
+  function listDiscoverableRoomsByGroup(groupId) {
+    if (!groupId) {
+      return [];
+    }
+
+    const timestamp = now();
+    const summaries = [];
+
+    for (const room of activeRooms.values()) {
+      if (
+        !isRoomExpired(room, timestamp) &&
+        room.discoverable &&
+        room.nearbyGroupId === groupId &&
+        room.peers.length === 1 &&
+        room.creatorPublicKeyJwk !== null
+      ) {
+        summaries.push({
+          roomId: room.roomId,
+          createdAt: room.createdAt,
+          expiresAt: room.expiresAt,
+          creatorPublicKeyJwk: { ...room.creatorPublicKeyJwk },
+        });
+      }
+    }
+
+    summaries.sort(
+      (a, b) => a.createdAt - b.createdAt || a.roomId.localeCompare(b.roomId),
+    );
+    return summaries;
+  }
+
+  function countDiscoverableRoomsByGroup(groupId) {
+    return listDiscoverableRoomsByGroup(groupId).length;
+  }
+
   function size() {
     return activeRooms.size;
   }
@@ -188,6 +254,10 @@ export function createRoomStore({
     createRoom,
     addPeer,
     removePeer,
+    setRoomDiscoverable,
+    clearRoomDiscoverable,
+    listDiscoverableRoomsByGroup,
+    countDiscoverableRoomsByGroup,
     size,
     clear,
   };

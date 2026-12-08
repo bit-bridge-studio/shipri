@@ -20,6 +20,9 @@ export const DEFAULT_ROOM_MAX_LIFETIME_MS = 14_400_000;
 export const DEFAULT_ROOM_CLEANUP_INTERVAL_MS = 60_000;
 export const DEFAULT_ROOM_CREATE_RATE_LIMIT_MAX = 10;
 export const DEFAULT_ROOM_CREATE_RATE_LIMIT_WINDOW_MS = 60_000;
+export const DEFAULT_NEARBY_MAX_ROOMS_PER_GROUP = 10;
+export const DEFAULT_NEARBY_JOIN_RATE_LIMIT_MAX = 15;
+export const DEFAULT_NEARBY_JOIN_RATE_LIMIT_WINDOW_MS = 60_000;
 export const DEFAULT_TURN_URLS = Object.freeze([]);
 export const DEFAULT_TURN_CREDENTIAL_TTL_SECONDS = 7_200;
 
@@ -458,6 +461,27 @@ function buildValidatedConfig(values, turnSharedSecret) {
       86_400_000,
       'ROOM_CREATE_RATE_LIMIT_WINDOW_MS',
     ),
+    nearbyMaxRoomsPerGroup: parseIntegerInRange(
+      values.nearbyMaxRoomsPerGroup,
+      DEFAULT_NEARBY_MAX_ROOMS_PER_GROUP,
+      1,
+      1_000,
+      'NEARBY_MAX_ROOMS_PER_GROUP',
+    ),
+    nearbyJoinRateLimitMax: parseIntegerInRange(
+      values.nearbyJoinRateLimitMax,
+      DEFAULT_NEARBY_JOIN_RATE_LIMIT_MAX,
+      1,
+      100_000,
+      'NEARBY_JOIN_RATE_LIMIT_MAX',
+    ),
+    nearbyJoinRateLimitWindowMs: parseIntegerInRange(
+      values.nearbyJoinRateLimitWindowMs,
+      DEFAULT_NEARBY_JOIN_RATE_LIMIT_WINDOW_MS,
+      1,
+      86_400_000,
+      'NEARBY_JOIN_RATE_LIMIT_WINDOW_MS',
+    ),
     stunUrls: values.stunUrls,
     turnUrls: values.turnUrls,
     turnCredentialTtlSeconds: parseIntegerInRange(
@@ -527,6 +551,9 @@ export function loadConfig(env = process.env) {
       roomCleanupIntervalMs: env.ROOM_CLEANUP_INTERVAL_MS,
       roomCreateRateLimitMax: env.ROOM_CREATE_RATE_LIMIT_MAX,
       roomCreateRateLimitWindowMs: env.ROOM_CREATE_RATE_LIMIT_WINDOW_MS,
+      nearbyMaxRoomsPerGroup: env.NEARBY_MAX_ROOMS_PER_GROUP,
+      nearbyJoinRateLimitMax: env.NEARBY_JOIN_RATE_LIMIT_MAX,
+      nearbyJoinRateLimitWindowMs: env.NEARBY_JOIN_RATE_LIMIT_WINDOW_MS,
       stunUrls: parseStunUrls(env.STUN_URLS),
       turnUrls: parseTurnUrls(env.TURN_URLS),
       turnCredentialTtlSeconds: env.TURN_CREDENTIAL_TTL_SECONDS,
@@ -606,6 +633,18 @@ export function resolveServerConfig(options = {}) {
         options.roomCreateRateLimitWindowMs !== undefined
           ? options.roomCreateRateLimitWindowMs
           : baseEnv.ROOM_CREATE_RATE_LIMIT_WINDOW_MS,
+      nearbyMaxRoomsPerGroup:
+        options.nearbyMaxRoomsPerGroup !== undefined
+          ? options.nearbyMaxRoomsPerGroup
+          : baseEnv.NEARBY_MAX_ROOMS_PER_GROUP,
+      nearbyJoinRateLimitMax:
+        options.nearbyJoinRateLimitMax !== undefined
+          ? options.nearbyJoinRateLimitMax
+          : baseEnv.NEARBY_JOIN_RATE_LIMIT_MAX,
+      nearbyJoinRateLimitWindowMs:
+        options.nearbyJoinRateLimitWindowMs !== undefined
+          ? options.nearbyJoinRateLimitWindowMs
+          : baseEnv.NEARBY_JOIN_RATE_LIMIT_WINDOW_MS,
       stunUrls: resolveRuntimeStunUrls(rawStunUrls),
       turnUrls: resolveRuntimeTurnUrls(rawTurnUrls),
       turnCredentialTtlSeconds:

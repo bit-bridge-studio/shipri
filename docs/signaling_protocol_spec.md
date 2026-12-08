@@ -673,3 +673,59 @@ The backend stores no file-board or transfer state.
 * Treat peer and socket identifiers as opaque operational data; omit unnecessary `socket.id` values and raw client IP addresses from production operational logs.
 * Never log `authToken`, `authVerifier`, `authVerifierHash`, `TURN_SHARED_SECRET`, TURN `username` or `credential`, SDP bodies, ICE candidates, URL `#key=` fragments, E2EE keys, file metadata, or transfer payloads.
 * Apply production authorization, CORS, `TRUST_PROXY` (`server/src/rate-limit.js`), rate limits, `MAX_ROOMS`, idle TTL, hard room lifetime, `maxHttpBufferSize` (`65536` bytes), and privacy-safe operational logging (`server/src/logger.js`) as defined by `backend_development_plan.md` and `security_audit_open_source.md`.
+
+---
+
+## 6. Planned Post-MVP Enhancement: Opt-In Local-Network Room Discovery (`Nearby`)
+
+> [!NOTE]
+> **Status: Planned / Post-MVP** - this extension is not part of the frozen v1 backend/client release. All v1 `room:create`, `room:join`, `authVerifier`, and `#key=` invariants remain unchanged.
+
+Because browsers have no general access to mDNS or LAN UDP broadcast from web origins, devices behind the same home or office router can discover opted-in waiting rooms through the signaling server using privacy-preserving ephemeral network grouping.
+
+### 6.1. Privacy-Preserving Network Grouping
+* **Default Hidden**: Every room defaults to `discoverable = false`. Only the room creator while waiting for a second peer may toggle opt-in visibility (`discoverable = true`), and visibility clears automatically once a second peer joins or the room expires/closes.
+* **Ephemeral Salted Group Key**: Using the resolved client IP (honoring `TRUST_PROXY`), the server normalizes IPv4 to the host IPv4 address and IPv6 to its `/64` prefix, then computes `groupId = HMAC-SHA256(ephemeralServerSalt, normalizedIpOrPrefix).toString('base64url')` strictly in memory. `ephemeralServerSalt` rotates on every server restart, and neither raw IPs nor `groupId` values are persisted or logged.
+* **No Sensitive Data on Discovery**: Listed rooms expose only canonical `roomId` (and optional client-supplied generic peer label if approved later), NEVER filenames, file sizes, file counts, IP addresses, or `#key=` master secrets.
+
+### 6.2. Discovery & Pairing Signaling Contracts
+
+```typescript
+// Client -> Server: opt a waiting room in or out of local-network discovery (`nearby:visibility`).
+interface NearbyVisibilityPayload {
+  roomId: RoomId;
+  discoverable: boolean;
+  // Ephemeral ECDH P-256 public key included when enabling discoverability.
+  creatorPublicKeyJwk?: JsonWebKey;
+}
+
+// Server -> Client: minimal room card inside `{ rooms: NearbyRoomSummary[] }` (`nearby:list`).
+interface NearbyRoomSummary {
+  roomId: RoomId;
+  creatorPublicKeyJwk: JsonWebKey;
+  createdAt: number;
+  expiresAt: number;
+}
+
+// Server -> Clients in the same ephemeral network group (`nearby:list`).
+interface NearbyListPayload {
+  rooms: NearbyRoomSummary[];
+}
+
+// Client -> Server: one-click join into a discoverable waiting room without `#key=` (`nearby:join`).
+interface NearbyJoinPayload {
+  roomId: RoomId;
+  joinerPublicKeyJwk: JsonWebKey; // Ephemeral ECDH P-256 public key
+}
+```
+
+Events:
+* `nearby:visibility`: sent by the waiting room creator to enable (`discoverable: true` with `creatorPublicKeyJwk`) or disable (`discoverable: false`) visibility. The server echoes `{ roomId, discoverable }` back to the creator and broadcasts `nearby:list` to the same ephemeral `groupId`.
+* `nearby:list`: sent by any socket (with empty `{}` or omitted payload) to fetch `{ rooms: NearbyRoomSummary[] }` scoped to its ephemeral `groupId`, and pushed automatically by the server when discoverable rooms in that group change.
+* `nearby:join`: sent by a same-group joiner with `joinerPublicKeyJwk`:
+  1. The server verifies the requester belongs to the same ephemeral `groupId` and that the room is currently `discoverable` with capacity `< 2` (`UNAUTHORIZED` / `ROOM_NOT_FOUND` / `ROOM_FULL` otherwise).
+  2. The server immediately sets `discoverable = false`, adds the second peer to the room, emits `room:joined` (including `creatorPublicKeyJwk`) to the joiner, emits `peer:joined` (including `joinerPublicKeyJwk`) and `nearby:visibility` (`discoverable: false`) to the creator, and broadcasts the updated `nearby:list` to the group. Both browsers automatically derive the room E2EE key in memory with zero PIN, SAS, or extra approval click.
+
+### 6.3. Abuse Bounds & Security Trade-Off
+* **Shared Public Wi-Fi and CGNAT**: Devices on cafe/hotel Wi-Fi or carrier CGNAT share a public IPv4 with strangers. Because enabling `Visible on this network` grants direct one-click join access to any client in the same `groupId` while active, visibility MUST stay strictly opt-in (`false` by default) as the room creator's explicit trust decision, paired with per-group room caps (for example max `10` discoverable rooms per `groupId`) and strict per-IP join rate limiting (`RATE_LIMITED`).
+* **Cross-Stack / VPN / Relay Mismatches**: If one device uses IPv6 and the other uses IPv4, or if one device enables a VPN or iCloud Private Relay, network groups will not match. In those cases, peers fall back cleanly to the standard share link or offline QR code flow.
