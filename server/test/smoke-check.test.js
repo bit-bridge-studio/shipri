@@ -378,6 +378,8 @@ describe('resolveSmokeCheckConfig', () => {
       origin: DEFAULT_STAGING_BASE_URL,
       timeoutMs: DEFAULT_SMOKE_TIMEOUT_MS,
       requireHttps: true,
+      verifyIce: false,
+      requireTurn: false,
     });
     expect(config.baseUrl).toBe('https://poc.shipri.app');
     expect(config.timeoutMs).toBe(5_000);
@@ -397,6 +399,8 @@ describe('resolveSmokeCheckConfig', () => {
       origin: 'https://poc.shipri.app',
       timeoutMs: 2_500,
       requireHttps: false,
+      verifyIce: false,
+      requireTurn: false,
     });
   });
 
@@ -726,5 +730,88 @@ describe('Backend POC staging smoke checks', () => {
     expect(
       disallowedOriginHealth.headers['access-control-allow-origin'],
     ).toBeUndefined();
+  });
+
+  test('passes against REQUIRE_ROOM_AUTH=true server using an ephemeral authVerifier', async () => {
+    const authServer = await startIsolatedServer({
+      requireRoomAuth: true,
+      allowedOrigins: ['https://shipri.example'],
+    });
+
+    const stdout = createBufferWriter();
+    const stderr = createBufferWriter();
+    const exitCode = await runStagingSmokeCli({
+      env: {
+        SMOKE_BASE_URL: authServer.baseUrl,
+        SMOKE_ORIGIN: 'https://shipri.example',
+        SMOKE_ALLOW_HTTP: 'true',
+      },
+      stdout,
+      stderr,
+    });
+
+    expect(exitCode).toBe(0);
+    expect(stderr.read()).toBe('');
+    expect(stdout.read()).toContain('[PASS]');
+    expect(stdout.read()).toContain('roomsCount=0');
+  });
+
+  test('verifies STUN/TURN ice:get config when SMOKE_REQUIRE_TURN=true without leaking TURN credentials', async () => {
+    const secret = 'ephemeral_turn_smoke_secret_v1';
+    const turnServer = await startIsolatedServer({
+      requireRoomAuth: true,
+      requireTurn: true,
+      turnSharedSecret: secret,
+      turnUrls: [
+        'turn:turn.shipri.example:3478?transport=udp',
+        'turns:turn.shipri.example:5349?transport=tcp',
+      ],
+      allowedOrigins: ['https://shipri.example'],
+    });
+
+    const stdout = createBufferWriter();
+    const stderr = createBufferWriter();
+    const passCode = await runStagingSmokeCli({
+      env: {
+        SMOKE_BASE_URL: turnServer.baseUrl,
+        SMOKE_ORIGIN: 'https://shipri.example',
+        SMOKE_ALLOW_HTTP: 'true',
+        SMOKE_VERIFY_ICE: 'true',
+        SMOKE_REQUIRE_TURN: 'true',
+      },
+      stdout,
+      stderr,
+    });
+
+    expect(passCode).toBe(0);
+    expect(stderr.read()).toBe('');
+    expect(stdout.read()).toContain('[PASS]');
+    expect(stdout.read()).toContain('stun=');
+    expect(stdout.read()).toContain('turn=2');
+    expect(stdout.read()).not.toContain(secret);
+    expect(stdout.read()).not.toContain('credential=');
+
+    const stunOnlyServer = await startIsolatedServer({
+      requireRoomAuth: true,
+      requireTurn: false,
+      allowedOrigins: ['https://shipri.example'],
+    });
+
+    const stdoutFail = createBufferWriter();
+    const stderrFail = createBufferWriter();
+    const failCode = await runStagingSmokeCli({
+      env: {
+        SMOKE_BASE_URL: stunOnlyServer.baseUrl,
+        SMOKE_ORIGIN: 'https://shipri.example',
+        SMOKE_ALLOW_HTTP: 'true',
+        SMOKE_REQUIRE_TURN: 'true',
+      },
+      stdout: stdoutFail,
+      stderr: stderrFail,
+    });
+
+    expect(failCode).toBe(1);
+    expect(stderrFail.read()).toContain('[FAIL]');
+    expect(stderrFail.read()).toMatch(/TURN/i);
   });
 });

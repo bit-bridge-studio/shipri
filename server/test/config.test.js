@@ -358,8 +358,9 @@ describe('Backend POC staging deployment configuration', () => {
     expect(prodCompose).toMatch(/nginx-proxy:\s*\n\s*external:\s*true/);
     expect(prodCompose).not.toMatch(/^\s*ports:/m);
 
-    expect(prodCompose).not.toContain('coturn');
-    expect(prodCompose).not.toContain('shipri-turn');
+    expect(prodCompose).toContain('coturn:');
+    expect(prodCompose).toContain('container_name: shipri-turn');
+    expect(prodCompose).toMatch(/profiles:\s*\n\s*-\s*turn/);
     expect(prodCompose).not.toContain('your_super_secret_here');
     expect(prodCompose).not.toMatch(/TURN_SHARED_SECRET=[A-Za-z0-9+/=_-]{8,}/);
   });
