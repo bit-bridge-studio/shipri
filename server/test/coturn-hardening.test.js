@@ -18,7 +18,9 @@ describe('BE-6 Coturn hardening and NAT traversal validation', () => {
     expect(turnConf).not.toMatch(/^\s*static-auth-secret\s*=/m);
 
     expect(turnConf).toMatch(/^\s*listening-port=3478\s*$/m);
-    expect(turnConf).toMatch(/^\s*tls-listening-port=443\s*$/m);
+    expect(turnConf).toMatch(/^\s*tls-listening-port=5349\s*$/m);
+    expect(turnConf).toMatch(/^\s*cert=\/etc\/coturn\/certs\/fullchain\.pem\s*$/m);
+    expect(turnConf).toMatch(/^\s*pkey=\/etc\/coturn\/certs\/privkey\.pem\s*$/m);
     expect(turnConf).toMatch(/^\s*min-port=49152\s*$/m);
     expect(turnConf).toMatch(/^\s*max-port=65535\s*$/m);
     expect(turnConf).toMatch(/^\s*realm=turn\.shipri\.app\s*$/m);
