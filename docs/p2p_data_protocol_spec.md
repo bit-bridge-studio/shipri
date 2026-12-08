@@ -280,6 +280,39 @@ Both owner-side transport backpressure and downloader-side cumulative credit are
 3. **Zero-Byte Files**: For `fileSize === 0` (`totalChunks === 0`), once `DOWNLOAD_ACCEPTED` is received and the empty file handle is opened and closed, the downloader immediately emits `TRANSFER_COMPLETE { totalPersistedBytes: 0 }` with zero binary chunks needed.
 4. **Implementation Modules**: Owner-side bounded chunk slicing and `bufferedAmount` watermark backpressure are implemented in `client/src/transfer/owner-streamer.js`, and downloader-side bounded decrypt/write queueing, `FLOW_CREDIT` issuance, and File System Access API target management are implemented in `client/src/transfer/downloader-receiver.js`.
 
+### 5.2. Planned Post-MVP Enhancement: Adaptive `FLOW_CREDIT` & Transport Buffer Tuning
+
+> [!NOTE]
+> **Status: Planned / Post-MVP** - the frozen v1 flow-control constants in Section `5` remain the active runtime defaults.
+
+**Complementary Layers (Nearby Discovery + High-Throughput Transport)**: Opt-in local-network room discovery (`signaling_protocol_spec.md` Section `6`) and adaptive transport tuning combine cleanly when two devices share a router: `Nearby` gives one-tap room entry without links/QR, `RTCPeerConnection({ iceTransportPolicy: "all" })` automatically selects local `host` LAN candidates (`Local LAN P2P`), and the `high_throughput` profile below scales the `FLOW_CREDIT` in-flight window and `RTCDataChannel` watermarks to saturate fast local links. At the same time, both layers stay decoupled so peers joining behind the same router via share link or QR code receive the exact same LAN routing and throughput gains:
+
+```typescript
+type FlowTuningProfileName = 'conservative' | 'high_throughput';
+
+interface AdaptiveFlowProfile {
+  // Active runtime profile selected from device memory/persistence mode and candidate path.
+  profile: FlowTuningProfileName;
+
+  // Initial and rolling credit window granted by the downloader.
+  receiverInitialCreditWindowBytes: number; // conservative: 2_097_152 (2 MiB); high_throughput: 4_194_304 to 8_388_608 (4-8 MiB)
+
+  // Minimum persisted delta before issuing the next cumulative FLOW_CREDIT.
+  receiverCreditGrantStepBytes: number; // conservative: 524_288 (512 KiB); high_throughput: 1_048_576 to 2_097_152
+
+  // Hard receiver-side ceiling on queued unpersisted frame/plaintext bytes.
+  receiverMaxQueuedBytes: number; // conservative: 4_194_304 (4 MiB); high_throughput ceiling: <= 16_777_216 (16 MiB)
+
+  // Owner RTCDataChannel.bufferedAmount pause/resume thresholds.
+  ownerChannelHighWaterMarkBytes: number; // conservative: 1_048_576 (1 MiB); high_throughput: 2_097_152 to 4_194_304
+  ownerChannelLowWaterMarkBytes: number; // conservative: 262_144 (256 KiB); high_throughput: 524_288 to 1_048_576
+}
+```
+
+* **Conservative Baseline Required On Mobile, `blob-download`, and TURN**: Mobile browsers, memory-buffered `blob-download` transfers, and relayed (`TURN Relay`) paths MUST keep the conservative MVP bounds (`2 MiB` window / `4 MiB` max queued) to prevent browser tab OOM kills and relay bufferbloat.
+* **High-Throughput Eligibility**: Desktop browsers running `file-system-access` or `opfs-download` over `direct` LAN (`host`) or direct internet (`srflx`/`prflx`) paths may raise the credit window up to `8 MiB` while keeping strict monotonic `FLOW_CREDIT` sequencing and a hard upper queue limit (`<= 16 MiB`).
+* **Mandatory Verification Gate**: Enabling `high_throughput` defaults requires updating `client/e2e/release-gate.e2e.js` so `installBufferTelemetry` (`JSHeapUsedSize` delta, Web Worker in-flight bytes, and `RTCDataChannel.bufferedAmount` bounds) passes cleanly under `64 MiB+` transfers without unbounded heap growth.
+
 ---
 
 ## 6. Resume & Cryptographic Epoch Rotation

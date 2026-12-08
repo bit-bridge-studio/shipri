@@ -11,11 +11,19 @@ import {
   isValidTransferDirection,
   isValidTransferId,
 } from '../crypto/control-codec.js';
+import {
+  CONSERVATIVE_FLOW_PROFILE,
+  normalizeFlowProfile,
+} from './flow-profile.js';
 
-export const RECEIVER_INITIAL_CREDIT_WINDOW_BYTES = 2_097_152;
-export const MAX_IN_FLIGHT_BYTES = 2_097_152;
-export const RECEIVER_CREDIT_GRANT_STEP_BYTES = 524_288;
-export const RECEIVER_MAX_QUEUED_BYTES = 4_194_304;
+export const RECEIVER_INITIAL_CREDIT_WINDOW_BYTES =
+  CONSERVATIVE_FLOW_PROFILE.receiverInitialCreditWindowBytes;
+export const MAX_IN_FLIGHT_BYTES =
+  CONSERVATIVE_FLOW_PROFILE.receiverInitialCreditWindowBytes;
+export const RECEIVER_CREDIT_GRANT_STEP_BYTES =
+  CONSERVATIVE_FLOW_PROFILE.receiverCreditGrantStepBytes;
+export const RECEIVER_MAX_QUEUED_BYTES =
+  CONSERVATIVE_FLOW_PROFILE.receiverMaxQueuedBytes;
 
 const AES_GCM_TAG_BYTES = 16;
 const TERMINAL_STATES = new Set(['completed', 'cancelled', 'failed']);
@@ -57,6 +65,7 @@ export function createDownloaderReceiver({
   sendControlMessage,
   initialPersistedChunkIndex = -1,
   initialPersistedBytes = 0,
+  flowProfile: providedFlowProfile,
   onStateChange,
   onError,
 } = {}) {
@@ -75,6 +84,11 @@ export function createDownloaderReceiver({
     throw new TypeError('Invalid downloader receiver configuration parameters.');
   }
 
+  const activeFlowProfile = normalizeFlowProfile(providedFlowProfile);
+  const initialCreditWindowBytes =
+    activeFlowProfile.receiverInitialCreditWindowBytes;
+  const creditGrantStepBytes = activeFlowProfile.receiverCreditGrantStepBytes;
+  const maxQueuedBytes = activeFlowProfile.receiverMaxQueuedBytes;
   const expectedDirectionCode = resolveDirectionCode(direction);
   const totalChunks =
     fileSize === 0 ? 0 : Math.ceil(fileSize / MAX_PLAINTEXT_CHUNK_BYTES);
@@ -117,6 +131,7 @@ export function createDownloaderReceiver({
       queuedFrames,
       maxObservedQueuedBytes,
       maxObservedInFlightBudget,
+      flowProfile: activeFlowProfile.profile,
       state,
       errorCode,
       downloadUrl,
@@ -204,7 +219,7 @@ export function createDownloaderReceiver({
     }
     const candidateLimit = Math.min(
       fileSize,
-      lastPersistedPlaintextOffset + RECEIVER_INITIAL_CREDIT_WINDOW_BYTES,
+      lastPersistedPlaintextOffset + initialCreditWindowBytes,
     );
     if (candidateLimit <= grantedMaxPlaintextOffsetExclusive) {
       return;
@@ -215,8 +230,8 @@ export function createDownloaderReceiver({
       grantedMaxPlaintextOffsetExclusive - lastPersistedPlaintextOffset;
     const shouldGrant =
       forceInitial ||
-      deltaFromGranted >= RECEIVER_CREDIT_GRANT_STEP_BYTES ||
-      remainingWindow <= RECEIVER_INITIAL_CREDIT_WINDOW_BYTES / 2 ||
+      deltaFromGranted >= creditGrantStepBytes ||
+      remainingWindow <= initialCreditWindowBytes / 2 ||
       candidateLimit === fileSize;
 
     if (!shouldGrant) {
@@ -476,7 +491,7 @@ export function createDownloaderReceiver({
       return { ok: false, code: 'FLOW_CREDIT_EXCEEDED' };
     }
 
-    if (queuedBytes + header.plaintextLength > RECEIVER_MAX_QUEUED_BYTES) {
+    if (queuedBytes + header.plaintextLength > maxQueuedBytes) {
       void failTransfer('FLOW_CREDIT_EXCEEDED');
       return { ok: false, code: 'FLOW_CREDIT_EXCEEDED' };
     }
