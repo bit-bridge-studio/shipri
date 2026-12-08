@@ -196,7 +196,22 @@ function buildChunkIv(chunkIndex) {
 
 ---
 
-## 6. References
+## 6. Planned Post-MVP Enhancement: Zero-Knowledge Pairing for Local-Network Discovery
+
+> [!NOTE]
+> **Status: Planned / Post-MVP** - not active in the current v1 release. Preserves the core Zero-Knowledge boundary: `#key=` master secrets and E2EE room keys MUST NEVER traverse the signaling server.
+
+When two peers behind the same router pair through opt-in local-network discovery (`signaling_protocol_spec.md` Section `6`) instead of scanning a QR code or pasting `#key=...`, they establish an identical `32`-byte AES-256 master key automatically in the background using native Web Crypto `ECDH` (`P-256`) and `HKDF-SHA256` with zero third-party dependencies and zero PIN or approval steps:
+
+1. **Hard Invariant (`#key=` Never Sent Over Signaling)**: Both browsers generate fresh ephemeral ECDH `P-256` key pairs in memory (`crypto.subtle.generateKey`). The creator publishes `creatorPublicKeyJwk` when enabling `Visible on this network`, and the joining peer submits `joinerPublicKeyJwk` on click. Neither `#key=` nor plaintext file metadata/chunks ever touch the signaling server.
+2. **Automatic Ephemeral ECDH P-256 + HKDF-SHA256 Agreement**:
+   * Once `joinerPublicKeyJwk` reaches the creator, both peers compute the shared secret via `crypto.subtle.deriveBits` (`ECDH`, `P-256`) and pass it through `HKDF-SHA256` (`salt: roomId`, `info: "shipri-nearby-ecdh-v1"`) to obtain the exact `256`-bit `masterKeyBytes`.
+   * The existing v1 AES-256-GCM encrypted board (`PEER_HELLO`, `BOARD_SYNC`, `FILE_ADVERTISE`) and chunk encryption pipeline then run identically without further user action.
+3. **Explicit Security & Responsibility Boundary**: Because one-click `Nearby` omits out-of-band verification (`#key=`, PIN, or SAS), enabling `Visible on this network` is an intentional convenience choice for trusted networks (home/studio): it prevents passive eavesdropping and server log exposure, whereas untrusted networks or active-MITM threat models MUST keep discovery disabled (`false` by default) and use the `#key=` share link or offline QR code.
+
+---
+
+## 7. References
 
 * [RFC 4648: Base16, Base32, and Base64 Data Encodings (`base64url`)](https://www.rfc-editor.org/rfc/rfc4648.html)
 * [RFC 5869: HKDF](https://www.rfc-editor.org/rfc/rfc5869.html)
