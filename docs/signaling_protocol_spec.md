@@ -92,6 +92,10 @@ Shipri separates room access control from both the short public `roomId` and E2E
 | `ROOM_CLEANUP_INTERVAL_MS` | `60000` (60 seconds) | Periodic sweep interval removing rooms where `now >= room.expiresAt || now >= room.maxExpiresAt`. Lazy expiry checks also run on room lookup before enforcing auth or capacity. |
 | `ROOM_CREATE_RATE_LIMIT_MAX` | `10` | Maximum `room:create` attempts per resolved client IP within `ROOM_CREATE_RATE_LIMIT_WINDOW_MS`. Exceeding emits `room:error` with `RATE_LIMITED`. |
 | `ROOM_CREATE_RATE_LIMIT_WINDOW_MS` | `60000` (60 seconds) | Sliding or fixed rate-limit window per resolved client IP for `room:create`. |
+| `ROOM_JOIN_RATE_LIMIT_MAX` | `10` | Maximum `room:join` attempts per resolved client IP within `ROOM_JOIN_RATE_LIMIT_WINDOW_MS`. Runs before room lookup and emits `room:error` with `RATE_LIMITED`. |
+| `ROOM_JOIN_RATE_LIMIT_WINDOW_MS` | `60000` (60 seconds) | Rate-limit window per resolved client IP for `room:join`. |
+| `ROOM_JOIN_FAILED_PROBE_MAX` | `5` | Consecutive `ROOM_NOT_FOUND` probes from the same resolved IP before triggering a temporary `RATE_LIMITED` cooldown. |
+| `ROOM_JOIN_FAILED_PROBE_COOLDOWN_MS` | `120000` (120 seconds) | Cooldown duration after reaching `ROOM_JOIN_FAILED_PROBE_MAX`, cleared on a valid join or expiry sweep. |
 | `TRUST_PROXY` | `false` | Controls whether Express and Socket.IO IP extraction trusts `X-Forwarded-For`. Direct deployments leave `TRUST_PROXY=false` (ignoring spoofable `X-Forwarded-For`); deployments behind `nginx-proxy` or Caddy configure explicit hop/proxy trust (`1` or trusted proxy spec). |
 
 * **Disconnect Cleanup**: On socket `disconnect`, the server resolves membership in O(1) via `socketRooms`. If the departing socket leaves 1 peer in the room, the server removes the departing socket from `room.peers`, `socketRooms`, and the Socket.IO room, emits `peer:left` (`{ roomId, peerId, reason: 'disconnect' }`) to the remaining peer (which becomes `offerer` for any replacement join), and refreshes `lastActivityAt` / `expiresAt` (`Math.min(now + ROOM_IDLE_TTL_MS, room.maxExpiresAt)`). If 0 peers remain, the server deletes the room immediately from `activeRooms` without emitting `peer:left`.
@@ -568,6 +572,7 @@ Validation precedence order:
   3. **Socket membership check (`UNAUTHORIZED`)**: reject if the socket already belongs to an active room.
   4. **Room capacity check (`SERVER_BUSY`)**: after purging any expired rooms, reject if `activeRooms.size >= MAX_ROOMS`.
 * **For room-targeted events (`room:join`, `room:leave`, `signal:forward`, `ice:get`)**:
+  0. **Join rate limit & failed-probe cooldown (`RATE_LIMITED` on `room:join`)**: before payload/room validation or room lookup, verify the resolved client IP (respecting `TRUST_PROXY`) has remaining `ROOM_JOIN_RATE_LIMIT_MAX` quota within `ROOM_JOIN_RATE_LIMIT_WINDOW_MS` and is not in a `ROOM_JOIN_FAILED_PROBE_COOLDOWN_MS` cooldown triggered by consecutive `ROOM_NOT_FOUND` probes.
   1. **Payload shape and non-`roomId` fields (`INVALID_PAYLOAD`)**: plain object, no unsupported fields, non-empty `authToken` (`1..256` chars) on `room:join` when `REQUIRE_ROOM_AUTH=true`, and plain-object `signalData` on `signal:forward`.
   2. **Canonical `roomId` format (`INVALID_ROOM_ID`)**: string matching `^[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{5}$`.
   3. **Active room & lazy TTL/lifetime check (`ROOM_NOT_FOUND`)**: room must exist and satisfy `now < room.expiresAt && now < room.maxExpiresAt`; expired rooms are deleted before rejecting with `ROOM_NOT_FOUND`.
@@ -581,7 +586,7 @@ Validation precedence order:
 | :--- | :--- | :--- |
 | `INVALID_PAYLOAD` | All client-to-server events | The payload is not a plain object, contains unsupported top-level fields, or has an invalid required field other than `roomId` (such as missing/malformed `authVerifier` on `room:create`, missing/empty/oversized `authToken` on `room:join` when `REQUIRE_ROOM_AUTH=true`, or missing/non-object `signalData` on `signal:forward`). |
 | `INVALID_ROOM_ID` | `room:join`, `room:leave`, `signal:forward`, `ice:get` | `roomId` is missing, is not a string, or does not match `^[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{5}$`. |
-| `RATE_LIMITED` | `room:create` | The resolved client IP exceeded `ROOM_CREATE_RATE_LIMIT_MAX` within `ROOM_CREATE_RATE_LIMIT_WINDOW_MS`. |
+| `RATE_LIMITED` | `room:create`, `room:join`, `nearby:join` | The resolved client IP exceeded `ROOM_CREATE_RATE_LIMIT_MAX` within `ROOM_CREATE_RATE_LIMIT_WINDOW_MS`, exceeded `ROOM_JOIN_RATE_LIMIT_MAX` / triggered a failed-probe cooldown on `room:join`, or exceeded `NEARBY_JOIN_RATE_LIMIT_MAX` on `nearby:join`. |
 | `ROOM_NOT_FOUND` | `room:join`, `room:leave`, `signal:forward`, `ice:get` (plus periodic expiry notice) | The validated `roomId` has no active in-memory room, or the room expired via `ROOM_IDLE_TTL_MS` or `ROOM_MAX_LIFETIME_MS`. |
 | `UNAUTHORIZED` | `room:create`, `room:join`, `room:leave`, `signal:forward`, `ice:get` | A socket that already belongs to a Shipri room tries to create or join another room, a `room:join` presents an invalid `authToken` against `room.authVerifierHash`, or a non-member socket tries to leave, relay a signal, or fetch ICE configuration. |
 | `ROOM_FULL` | `room:join` | An authorized, unaffiliated socket tries to join a room that already has two active peers. |
