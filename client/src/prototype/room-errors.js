@@ -1,6 +1,5 @@
+import { ROOM_ID_PATTERN as CANONICAL_ROOM_ID_PATTERN } from '../crypto/room-id.js';
 import { sanitizeTextValue } from '../signaling/socket-client.js';
-
-const CANONICAL_ROOM_ID_PATTERN = /^ship-[a-f0-9]{4}$/;
 
 const UNKNOWN_ROOM_ERROR_DESCRIPTOR = Object.freeze({
   code: 'UNKNOWN_ERROR',
@@ -22,7 +21,7 @@ export const POC_ROOM_ERROR_DESCRIPTORS = Object.freeze({
     category: 'room',
     title: 'Room not found',
     recoveryGuidance:
-      'Verify the canonical room ID (ship-xxxx) or create a new room.',
+      'Verify the 5-character room ID (for example K7M9P) or create a new room.',
     preservesMembership: true,
     known: true,
   }),
@@ -40,7 +39,7 @@ export const POC_ROOM_ERROR_DESCRIPTORS = Object.freeze({
     category: 'validation',
     title: 'Invalid room ID',
     recoveryGuidance:
-      'Enter a canonical room ID matching ship-xxxx using lowercase hex characters.',
+      'Enter a canonical 5-character uppercase room ID (letters A-Z excluding O/I, digits 2-9).',
     preservesMembership: true,
     known: true,
   }),
@@ -171,7 +170,7 @@ function resolveUnauthorizedInvocation(context = {}) {
 
   return {
     event: 'ice:get',
-    payload: { roomId: targetRoomId ?? 'ship-0000' },
+    payload: { roomId: targetRoomId ?? '22222' },
   };
 }
 
@@ -198,7 +197,7 @@ export const MALFORMED_TEST_SCENARIOS = Object.freeze([
     expectedCode: 'INVALID_PAYLOAD',
     event: 'room:join',
     payload: Object.freeze({
-      roomId: 'ship-0000',
+      roomId: '22222',
       unsupportedField: 'validation-test',
     }),
     description: 'Emit room:join with an unsupported top-level field.',
@@ -208,7 +207,7 @@ export const MALFORMED_TEST_SCENARIOS = Object.freeze([
         roomId:
           normalizeCanonicalRoomId(context.targetRoomId) ??
           normalizeCanonicalRoomId(context.roomId) ??
-          'ship-0000',
+          '22222',
         unsupportedField: 'validation-test',
       },
     }),
@@ -240,12 +239,12 @@ export const MALFORMED_TEST_SCENARIOS = Object.freeze([
     label: 'Room Not Found',
     expectedCode: 'ROOM_NOT_FOUND',
     event: 'room:join',
-    payload: Object.freeze({ roomId: 'ship-0000' }),
+    payload: Object.freeze({ roomId: '22222' }),
     description: 'Emit room:join for a canonical roomId with no active room.',
     resolveInvocation: (context = {}) => {
       const activeRoomId = normalizeCanonicalRoomId(context.roomId);
       const missingRoomId =
-        activeRoomId === 'ship-0000' ? 'ship-0001' : 'ship-0000';
+        activeRoomId === '22222' ? '22223' : '22222';
       return {
         event: 'room:join',
         payload: { roomId: missingRoomId },
@@ -257,7 +256,7 @@ export const MALFORMED_TEST_SCENARIOS = Object.freeze([
     label: 'Unauthorized Action',
     expectedCode: 'UNAUTHORIZED',
     event: 'ice:get',
-    payload: Object.freeze({ roomId: 'ship-0000' }),
+    payload: Object.freeze({ roomId: '22222' }),
     description:
       'Emit room:create while in a room or ice:get for an unauthorized room.',
     resolveInvocation: resolveUnauthorizedInvocation,
@@ -268,7 +267,7 @@ export const MALFORMED_TEST_SCENARIOS = Object.freeze([
     expectedCode: 'PEER_UNAVAILABLE',
     event: 'signal:forward',
     payload: Object.freeze({
-      roomId: 'ship-0000',
+      roomId: '22222',
       signalData: Object.freeze({ type: 'offer' }),
     }),
     description:
@@ -279,7 +278,7 @@ export const MALFORMED_TEST_SCENARIOS = Object.freeze([
         roomId:
           normalizeCanonicalRoomId(context.roomId) ??
           normalizeCanonicalRoomId(context.targetRoomId) ??
-          'ship-0000',
+          '22222',
         signalData: { type: 'offer' },
       },
     }),

@@ -1,6 +1,6 @@
+import { ROOM_ID_PATTERN } from '../crypto/room-id.js';
 import { sanitizeTextValue } from '../signaling/socket-client.js';
 
-const ROOM_ID_PATTERN = /^ship-[a-f0-9]{4}$/;
 const HOSTNAME_PATTERN = /^[A-Za-z0-9](?:[A-Za-z0-9.-]*[A-Za-z0-9])?$/;
 const IPV6_HOST_PATTERN = /^\[[0-9A-Fa-f:.%]+\]$/;
 const PORT_PATTERN = /^\d{1,5}$/;

@@ -1,3 +1,4 @@
+import { ROOM_ID_PATTERN } from '../crypto/room-id.js';
 import { sanitizeTextValue } from '../signaling/socket-client.js';
 import { validateIceCredentialsPayload } from './ice-diagnostics.js';
 
@@ -11,7 +12,6 @@ const VALID_CANDIDATE_TYPES = new Set(['host', 'srflx', 'prflx', 'relay']);
 const VALID_PATH_MODES = new Set(['unknown', 'direct', 'relay']);
 const CANDIDATE_TYPE_PATTERN = /\btyp\s+(host|srflx|prflx|relay)\b/i;
 
-const ROOM_ID_PATTERN = /^ship-[a-f0-9]{4}$/;
 const SAFE_PEER_ID_PATTERN = /^[A-Za-z0-9_-]{1,128}$/;
 
 const VALID_HARNESS_STATUSES = new Set([

@@ -141,7 +141,7 @@ export const FULL_BACKEND_VALIDATION_SCENARIOS = Object.freeze([
     label: 'Missing Room Auth Token',
     expectedCode: 'INVALID_PAYLOAD',
     event: 'room:join',
-    payload: Object.freeze({ roomId: 'ship-0000' }),
+    payload: Object.freeze({ roomId: '22222' }),
     description:
       'Emit room:join without authToken when REQUIRE_ROOM_AUTH=true.',
     resolveInvocation: (context = {}) => ({
@@ -153,7 +153,7 @@ export const FULL_BACKEND_VALIDATION_SCENARIOS = Object.freeze([
             ? context.targetRoomId.trim()
             : typeof context.roomId === 'string' && context.roomId.trim() !== ''
               ? context.roomId.trim()
-              : 'ship-0000',
+              : '22222',
       },
     }),
   }),
@@ -163,7 +163,7 @@ export const FULL_BACKEND_VALIDATION_SCENARIOS = Object.freeze([
     expectedCode: 'UNAUTHORIZED',
     event: 'room:join',
     payload: Object.freeze({
-      roomId: 'ship-0000',
+      roomId: '22222',
       authToken: 'invalid-prototype-auth-token',
     }),
     description:
@@ -177,7 +177,7 @@ export const FULL_BACKEND_VALIDATION_SCENARIOS = Object.freeze([
             ? context.targetRoomId.trim()
             : typeof context.roomId === 'string' && context.roomId.trim() !== ''
               ? context.roomId.trim()
-              : 'ship-0000',
+              : '22222',
         authToken: 'invalid-prototype-auth-token',
       },
     }),
