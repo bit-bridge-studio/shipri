@@ -5,8 +5,10 @@ import {
   validateControlMessage,
 } from '../crypto/control-codec.js';
 import { createChunkCryptoProcessor } from '../workers/chunk-worker-client.js';
+import { detectBrowserPersistenceProfile } from '../persistence/capability-limits.js';
 import { createDownloaderReceiver } from './downloader-receiver.js';
 import { createDownloadNegotiator } from './download-negotiator.js';
+import { selectAdaptiveFlowProfile } from './flow-profile.js';
 import { createOwnerChunkStreamer } from './owner-streamer.js';
 import { createTransferProgressTracker } from './transfer-progress.js';
 
@@ -41,6 +43,7 @@ export function createTransferCoordinator({
   localBoard,
   remoteBoard,
   getBinaryChannel,
+  getSelectedPath,
   sendControlMessage,
   cryptoProcessor: providedCryptoProcessor,
   windowObj = globalThis.window,
@@ -101,6 +104,18 @@ export function createTransferCoordinator({
     await sendControlMessage(message);
   }
 
+  function resolveActiveSelectedPath() {
+    return typeof getSelectedPath === 'function' ? getSelectedPath() : null;
+  }
+
+  function resolveFlowProfileForTransfer(persistenceMode) {
+    return selectAdaptiveFlowProfile({
+      persistenceMode,
+      selectedPath: resolveActiveSelectedPath(),
+      navigatorObj,
+    });
+  }
+
   const negotiator = createDownloadNegotiator({
     localMemberId,
     getRemoteMemberId,
@@ -148,6 +163,11 @@ export function createTransferCoordinator({
         session.transferId,
         session.fileId,
       );
+      const capability = detectBrowserPersistenceProfile({
+        windowObj,
+        navigatorObj,
+      });
+      const flowProfile = resolveFlowProfileForTransfer(capability.mode);
       const streamer = createOwnerChunkStreamer({
         roomId,
         masterKeyBytes,
@@ -161,6 +181,7 @@ export function createTransferCoordinator({
         binaryChannel: getActiveBinaryChannel(),
         cryptoProcessor,
         sendControlMessage,
+        flowProfile,
         onError,
         onStateChange: (streamerState) => {
           negotiator.updateSessionState(session.transferId, streamerState.state, {
@@ -194,6 +215,9 @@ export function createTransferCoordinator({
       if (disposed) {
         return;
       }
+      const flowProfile = resolveFlowProfileForTransfer(
+        persistenceTarget?.mode ?? 'file-system-access',
+      );
       const receiver = createDownloaderReceiver({
         roomId,
         masterKeyBytes,
@@ -205,6 +229,7 @@ export function createTransferCoordinator({
         persistenceTarget,
         cryptoProcessor,
         sendControlMessage,
+        flowProfile,
         onError,
         onStateChange: (rxState) => {
           negotiator.updateSessionState(session.transferId, rxState.state, {
