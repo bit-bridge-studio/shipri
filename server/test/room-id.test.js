@@ -108,6 +108,7 @@ describe('room ID generation and validation', () => {
     'K32X3/../../etc',
     'K32X3; DROP TABLE rooms;',
     '00000',
+    '11111',
     'IIIII',
     'OOOOO',
     'k7m9p',
