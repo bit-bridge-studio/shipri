@@ -4,7 +4,9 @@ import {
   allocateUniqueRoomId,
   generateRoomId,
   isValidRoomId,
+  validateRoomCreatePayload,
   validateRoomJoinPayload,
+  validateRoomRekeyPayload,
   validateSignalForwardPayload,
 } from '../src/room-id.js';
 import { createSignalingServer } from '../src/server.js';
@@ -120,6 +122,48 @@ describe('room ID generation and validation', () => {
 });
 
 describe('payload validation', () => {
+  const publicKeyJwk = {
+    kty: 'EC',
+    crv: 'P-256',
+    x: 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA',
+    y: 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA',
+  };
+
+  test('accepts keyless ECDH room create/join/rekey payloads and rejects private JWK fields', () => {
+    expect(validateRoomCreatePayload({ creatorPublicKeyJwk: publicKeyJwk }).ok).toBe(true);
+    expect(validateRoomJoinPayload({ roomId: 'K7M9P', joinerPublicKeyJwk: publicKeyJwk }).ok).toBe(true);
+    expect(validateRoomRekeyPayload({ roomId: 'K7M9P', creatorPublicKeyJwk: publicKeyJwk }).ok).toBe(true);
+    expect(validateRoomCreatePayload({ creatorPublicKeyJwk: { ...publicKeyJwk, d: 'secret' } }).ok).toBe(false);
+  });
+
+  test('relays ECDH public keys for code joins and accepts creator rekey after peer leaves', async () => {
+    const server = await startIsolatedServer();
+    const creator = await createSocketClient(server.baseUrl);
+    const joiner = await createSocketClient(server.baseUrl);
+    clients.add(creator);
+    clients.add(joiner);
+    const created = await emitAndWait(creator, 'room:create', { creatorPublicKeyJwk: publicKeyJwk }, 'room:created');
+    const peerJoinedPromise = new Promise((resolve) => creator.once('peer:joined', resolve));
+    const joined = await emitAndWait(joiner, 'room:join', { roomId: created.roomId, joinerPublicKeyJwk: publicKeyJwk }, 'room:joined');
+    expect(joined.creatorPublicKeyJwk).toEqual(publicKeyJwk);
+    expect((await peerJoinedPromise).joinerPublicKeyJwk).toEqual(publicKeyJwk);
+    const forbidden = await emitAndWait(joiner, 'room:rekey', { roomId: created.roomId, creatorPublicKeyJwk: publicKeyJwk }, 'room:error');
+    expect(forbidden.code).toBe('UNAUTHORIZED');
+    const peerLeftPromise = new Promise((resolve) => creator.once('peer:left', resolve));
+    joiner.emit('room:leave', { roomId: created.roomId });
+    await peerLeftPromise;
+    const beforeRekey = await emitAndWait(joiner, 'room:join', { roomId: created.roomId, joinerPublicKeyJwk: publicKeyJwk }, 'room:error');
+    expect(beforeRekey.code).toBe('SERVER_BUSY');
+    const rekeyed = await emitAndWait(creator, 'room:rekey', { roomId: created.roomId, creatorPublicKeyJwk: publicKeyJwk }, 'room:rekeyed');
+    expect(rekeyed.roomId).toBe(created.roomId);
+    const replacement = await emitAndWait(joiner, 'room:join', { roomId: created.roomId, joinerPublicKeyJwk: publicKeyJwk }, 'room:joined');
+    expect(replacement.creatorPublicKeyJwk).toEqual(publicKeyJwk);
+    const creatorLeftPromise = new Promise((resolve) => joiner.once('peer:left', resolve));
+    creator.emit('room:leave', { roomId: created.roomId });
+    await creatorLeftPromise;
+    const promotedRekey = await emitAndWait(joiner, 'room:rekey', { roomId: created.roomId, creatorPublicKeyJwk: publicKeyJwk }, 'room:rekeyed');
+    expect(promotedRekey.roomId).toBe(created.roomId);
+  });
   test.each([null, undefined, 'K32X3', []])(
     'validateRoomJoinPayload rejects non-object payload %j with INVALID_PAYLOAD',
     (payload) => {
