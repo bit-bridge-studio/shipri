@@ -28,16 +28,16 @@ async function connectTwoPeers(harness) {
 }
 
 test.describe('Secure shared room-board & bidirectional transfers E2E (ticket [59])', () => {
-  test('supports equal-peer advertisements, #key= stripping, save cancel, click downloads with byte-for-byte integrity, and removal', async ({
+  test('supports equal-peer advertisements, clean links, save cancel, click downloads with byte-for-byte integrity, and removal', async ({
     browser,
   }) => {
     const harness = await startPeerRoomHarness({ browser });
     try {
       const { peerA, peerB } = harness;
       const shareUrl = await connectTwoPeers(harness);
-      expect(shareUrl).toContain('#key=');
+      expect(new URL(shareUrl).hash).toBe('');
 
-      // Verify #key= fragment was stripped via history.replaceState on joiner
+      // Verify the joiner never receives a key fragment.
       const peerBHash = await peerB.page.evaluate(() => window.location.hash);
       expect(peerBHash).toBe('');
 

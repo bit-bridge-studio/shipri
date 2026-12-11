@@ -2,6 +2,8 @@
 
 Since Project Shipri is open-source, the codebase is public and subject to security audits by developers, security researchers, and potential adversaries. This document provides a vulnerability analysis and security guidelines to ensure the project remains secure and robust.
 
+The current browser room flow shares only clean `/room/<CODE>` links. Both peers derive the E2EE room key from ephemeral P-256 ECDH public JWKs relayed by signaling; the server never receives the private keys or derived master key. Code-only access is protected by the five-character code space, per-IP `room:join` throttling, and two-peer capacity. An active signaling MITM remains possible until peers compare a safety fingerprint. Legacy `#key=`/`authToken` controls below apply only to compatibility paths.
+
 ---
 
 ## 1. Secrets Management & Repository Protection
@@ -76,7 +78,7 @@ The signaling server handles active WebSocket rooms in memory. In a public, open
       return;
     }
     ```
-  * **CSPRNG Room & Peer IDs**: Generate five unbiased characters from `23456789ABCDEFGHJKLMNPQRSTUVWXYZ` using Node.js `crypto.randomBytes(5)` (checked unique against `activeRooms`) and opaque `peerId` values with `crypto.randomBytes(8)`, never `Math.random()`.
+  * **CSPRNG Room & Peer IDs**: Generate five room-code characters from five Node.js CSPRNG bytes with unbiased five-bit indexing into `23456789ABCDEFGHJKLMNPQRSTUVWXYZ` (checked unique against `activeRooms`), and opaque `peerId` values with `crypto.randomBytes(8)`, never `Math.random()`.
 
 ### 3.2. Socket Room Spoofing, Slot-DoS & Connection Injection
 * **Risk**: Five-character codes have 33,554,432 possibilities, but an attacker could still scan room IDs to occupy the second peer slot (slot-DoS), probe room occupancy, or inject spoofed signaling messages.

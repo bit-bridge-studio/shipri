@@ -32,7 +32,7 @@ test.describe('Approved Playwright peer-room E2E setup (ticket [58])', () => {
       await peerA.page.getByRole('button', { name: 'Copy Share Link' }).click();
 
       const shareUrl = await getStubClipboardText(peerA.page);
-      expect(shareUrl).toMatch(/^http:\/\/127\.0\.0\.1:\d+\/room\/[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{5}#key=/);
+      expect(shareUrl).toMatch(/^http:\/\/127\.0\.0\.1:\d+\/room\/[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{5}$/);
 
       // Context isolation check: Peer B has empty stub clipboard & separate sessionStorage
       expect(await getStubClipboardText(peerB.page)).toBe('');

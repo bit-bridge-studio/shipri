@@ -19,6 +19,7 @@ const ALLOWED_SIGNALING_INBOUND = new Set([
   'room:create',
   'room:join',
   'room:leave',
+  'room:rekey',
   'ice:get',
   'signal:forward',
 ]);

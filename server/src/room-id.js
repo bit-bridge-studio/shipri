@@ -102,12 +102,23 @@ export function validateRoomCreatePayload(
   }
 
   const keys = Object.keys(payload);
-  const hasUnsupportedField = keys.some((key) => key !== 'authVerifier');
+  const hasUnsupportedField = keys.some((key) => key !== 'authVerifier' && key !== 'creatorPublicKeyJwk');
   if (hasUnsupportedField) {
     return {
       ok: false,
       error: createRoomError('INVALID_PAYLOAD', 'Invalid room:create payload.'),
     };
+  }
+
+  if (payload.creatorPublicKeyJwk !== undefined) {
+    const creatorPublicKeyJwk = sanitizePublicKeyJwk(payload.creatorPublicKeyJwk);
+    if (!creatorPublicKeyJwk || payload.authVerifier !== undefined) {
+      return {
+        ok: false,
+        error: createRoomError('INVALID_PAYLOAD', 'Invalid room:create payload.'),
+      };
+    }
+    return { ok: true, creatorPublicKeyJwk };
   }
 
   if (requireRoomAuth || payload.authVerifier !== undefined) {
@@ -157,14 +168,23 @@ export function validateRoomJoinPayload(
 ) {
   const envelope = validatePayloadEnvelope(
     payload,
-    ['roomId', 'authToken'],
+    ['roomId', 'authToken', 'joinerPublicKeyJwk'],
     'Invalid room:join payload.',
   );
   if (!envelope.ok) {
     return envelope;
   }
 
-  if (requireRoomAuth || payload.authToken !== undefined) {
+  let joinerPublicKeyJwk = null;
+  if (payload.joinerPublicKeyJwk !== undefined) {
+    joinerPublicKeyJwk = sanitizePublicKeyJwk(payload.joinerPublicKeyJwk);
+    if (!joinerPublicKeyJwk || payload.authToken !== undefined) {
+      return {
+        ok: false,
+        error: createRoomError('INVALID_PAYLOAD', 'Invalid room:join payload.', payload.roomId),
+      };
+    }
+  } else if (requireRoomAuth || payload.authToken !== undefined) {
     if (!isValidAuthToken(payload.authToken)) {
       return {
         ok: false,
@@ -188,7 +208,34 @@ export function validateRoomJoinPayload(
     ok: true,
     roomId: payload.roomId,
     authToken: payload.authToken ?? null,
+    joinerPublicKeyJwk,
   };
+}
+
+/** Validates a waiting creator's fresh ephemeral public key. */
+export function validateRoomRekeyPayload(payload) {
+  const envelope = validatePayloadEnvelope(
+    payload,
+    ['roomId', 'creatorPublicKeyJwk'],
+    'Invalid room:rekey payload.',
+  );
+  if (!envelope.ok) {
+    return envelope;
+  }
+  const creatorPublicKeyJwk = sanitizePublicKeyJwk(payload.creatorPublicKeyJwk);
+  if (!creatorPublicKeyJwk) {
+    return {
+      ok: false,
+      error: createRoomError('INVALID_PAYLOAD', 'Invalid room:rekey payload.', payload.roomId),
+    };
+  }
+  if (!isValidRoomId(payload.roomId)) {
+    return {
+      ok: false,
+      error: createRoomError('INVALID_ROOM_ID', 'Invalid room ID format.'),
+    };
+  }
+  return { ok: true, roomId: payload.roomId, creatorPublicKeyJwk };
 }
 
 /**

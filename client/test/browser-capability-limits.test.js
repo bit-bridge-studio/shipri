@@ -479,6 +479,7 @@ describe('Browser capability detection and persistence limits (FF-7)', () => {
 
     // 4. Controller propagates capability guidance on downloadRemoteFile without socket room emit
     const controller = createRoomBoardController({
+      legacyAuth: true,
       signalingClient: createSignalingClient({
         url: 'https://shipri.example',
         ioFactory: createMockSocketFactory(),

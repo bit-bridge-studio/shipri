@@ -101,7 +101,7 @@ export function createRoomStore({
     return findSocketMembership(socketId) !== null;
   }
 
-  function createRoom({ roomId, peerId, socketId, authVerifierHash = null }) {
+  function createRoom({ roomId, peerId, socketId, authVerifierHash = null, creatorPublicKeyJwk = null }) {
     const timestamp = now();
     const peer = {
       peerId,
@@ -116,10 +116,11 @@ export function createRoomStore({
       roomId,
       peers: [peer],
       authVerifierHash,
+      ecdhMode: creatorPublicKeyJwk !== null,
       discoverable: false,
       nearbyGroupId: null,
       lastNearbyGroupId: null,
-      creatorPublicKeyJwk: null,
+      creatorPublicKeyJwk,
       createdAt: timestamp,
       lastActivityAt: timestamp,
       expiresAt,

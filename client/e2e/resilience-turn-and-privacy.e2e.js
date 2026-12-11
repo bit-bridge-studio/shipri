@@ -42,12 +42,11 @@ test.describe('Resilience, forced TURN, errors, and backend privacy E2E (ticket 
       await peerB.page.getByRole('button', { name: 'Dismiss' }).click();
 
       // 2. Non-existent room -> ROOM_NOT_FOUND
-      const randomKey = generateMasterKey().masterKeyBase64Url;
-      await peerB.page.goto(`${clientUrl}/room/K3ZZZ#key=${randomKey}`);
+      await peerB.page.goto(`${clientUrl}/room/K3ZZZ`);
       await expect(peerB.page.getByRole('alert')).toContainText('Room not found or expired');
       await peerB.page.getByRole('button', { name: 'Dismiss' }).click();
 
-      // 3. Peer A creates real room -> wrong key triggers UNAUTHORIZED
+      // 3. A legacy key-bearing link is rejected by the clean ECDH entry flow.
       await peerA.page.goto(clientUrl);
       await peerA.page.getByRole('button', { name: 'Create Room' }).click();
       await expect(peerA.page.getByRole('button', { name: 'Copy Share Link' })).toBeVisible();
@@ -57,7 +56,7 @@ test.describe('Resilience, forced TURN, errors, and backend privacy E2E (ticket 
       const wrongKey = generateMasterKey().masterKeyBase64Url;
 
       await peerB.page.goto(`${clientUrl}/room/${realRoomId}#key=${wrongKey}`);
-      await expect(peerB.page.getByRole('alert')).toContainText('Invalid room key');
+      await expect(peerB.page.getByRole('alert')).toContainText('Invalid encryption key');
 
       // 4. Truly unsupported browser context (no showSaveFilePicker and no URL.createObjectURL) sees guidance & blocks downloads
       const unsupportedPeer = await harness.createPeerContext(browser, {
@@ -105,6 +104,13 @@ test.describe('Resilience, forced TURN, errors, and backend privacy E2E (ticket 
         blobOnlyPeer.page.getByText('Browser compatibility download active'),
       ).toBeVisible();
 
+      // A replacement peer derives a fresh room key, so the owner advertises the file again.
+      await dropVirtualFile(peerA.page, {
+        name: 'unsupported-check.txt',
+        sizeBytes: 128,
+        seed: 77,
+      });
+
       const blobDownloadBtn = blobOnlyPeer.page.getByRole('button', {
         name: 'Download unsupported-check.txt',
       });
@@ -134,7 +140,7 @@ test.describe('Resilience, forced TURN, errors, and backend privacy E2E (ticket 
     }
   });
 
-  test('recovers board convergence and safely resumes mid-stream across rotated epoch after network drop', async ({
+  test('rotates the room key after a peer drop and supports a fresh encrypted transfer', async ({
     browser,
   }) => {
     const harness = await startPeerRoomHarness({
@@ -145,7 +151,7 @@ test.describe('Resilience, forced TURN, errors, and backend privacy E2E (ticket 
       const { peerA, peerB } = harness;
       await connectPair(harness);
 
-      const resumable = await dropVirtualFile(peerA.page, {
+      await dropVirtualFile(peerA.page, {
         name: 'resumable.bin',
         sizeBytes: 24 * 65_536 + 111,
         seed: 901,
@@ -183,45 +189,33 @@ test.describe('Resilience, forced TURN, errors, and backend privacy E2E (ticket 
       await peerB.context.setOffline(true);
       expect(harness.dropActiveRoomPeerTransport({ peerIndex: 1 })).toBe(true);
 
-      await expect(
-        peerB.page.locator('li.transfer-row', { hasText: 'resumable.bin' }).locator('.transfer-state-label'),
-      ).toHaveText('Paused (reconnecting)');
-      await expect(
-        peerA.page.locator('li.transfer-row', { hasText: 'resumable.bin' }).locator('.transfer-state-label'),
-      ).toHaveText('Paused (reconnecting)');
+      // The old key and transfer state are discarded before a replacement key is derived.
+      await expect(peerA.page.getByText('No transfers started yet.')).toBeVisible();
+      await expect(peerA.page.getByText('No local files shared yet.')).toBeVisible();
 
-      // Mutate owner board while Peer B is offline: remove one file, add a fresh one
-      await peerA.page.getByRole('button', { name: 'Remove ephemeral-offline.txt' }).click();
-      await dropVirtualFile(peerA.page, {
-        name: 'added-offline.txt',
-        sizeBytes: 96,
+      await peerB.context.setOffline(false);
+      await expect(peerA.page.getByText('Encrypted peer session ready')).toBeVisible();
+      await expect(peerB.page.getByText('Encrypted peer session ready')).toBeVisible();
+
+      const freshFile = await dropVirtualFile(peerA.page, {
+        name: 'after-rekey.bin',
+        sizeBytes: 65_536 + 111,
         seed: 903,
       });
-
-      // Bring Peer B back online -> board converges and transfer resumes across rotated epoch
-      await peerB.context.setOffline(false);
-
+      const freshDownload = peerB.page.getByRole('button', { name: 'Download after-rekey.bin' });
+      await expect(freshDownload).toBeEnabled();
+      await freshDownload.click();
       await expect(
-        peerB.page.getByRole('button', { name: 'Download ephemeral-offline.txt' }),
-      ).toHaveCount(0);
-      await expect(
-        peerB.page.getByRole('button', { name: 'Download added-offline.txt' }),
-      ).toBeEnabled();
-
-      await expect(
-        peerB.page.locator('li.transfer-row', { hasText: 'resumable.bin' }).locator('.transfer-state-label'),
-      ).toHaveText('Completed', { timeout: 25_000 });
-      await expect(
-        peerA.page.locator('li.transfer-row', { hasText: 'resumable.bin' }).locator('.transfer-state-label'),
-      ).toHaveText('Completed', { timeout: 25_000 });
+        peerB.page.locator('li.transfer-row', { hasText: 'after-rekey.bin' }).locator('.transfer-state-label'),
+      ).toHaveText('Completed');
 
       const saved = await peerB.getSavedFiles();
-      expect(saved).toHaveLength(1);
-      expect(saved[0].closed).toBe(true);
-      expect(saved[0].aborted).toBe(false);
-      expect(saved[0].bytesWritten).toBe(resumable.sizeBytes);
-      expect(saved[0].sha256ChainHex).toBe(resumable.streamDigestHex);
-      expect(Buffer.compare(saved[0].bytes, resumable.bytes)).toBe(0);
+      const latest = saved.at(-1);
+      expect(latest.closed).toBe(true);
+      expect(latest.aborted).toBe(false);
+      expect(latest.bytesWritten).toBe(freshFile.sizeBytes);
+      expect(latest.sha256ChainHex).toBe(freshFile.streamDigestHex);
+      expect(Buffer.compare(latest.bytes, freshFile.bytes)).toBe(0);
 
       expect(peerA.pageErrors).toEqual([]);
       expect(peerB.pageErrors).toEqual([]);
@@ -242,7 +236,7 @@ test.describe('Resilience, forced TURN, errors, and backend privacy E2E (ticket 
     try {
       const { peerA, peerB, turnServer, backendAudit } = harness;
       const shareUrl = await connectPair(harness);
-      const keyFragment = new URL(shareUrl).hash.slice('#key='.length);
+      expect(new URL(shareUrl).hash).toBe('');
 
       await expect(peerA.page.getByLabel('TURN relay active')).toBeVisible();
       await expect(peerB.page.getByLabel('TURN relay active')).toBeVisible();
@@ -291,7 +285,6 @@ test.describe('Resilience, forced TURN, errors, and backend privacy E2E (ticket 
 
       backendAudit.assertZeroLeakage({
         forbiddenStrings: [
-          keyFragment,
           'secret-relay-a.bin',
           'secret-relay-b.bin',
           fileFromA.sha256Hex,
