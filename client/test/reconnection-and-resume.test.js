@@ -361,6 +361,7 @@ describe('Board reconnection and safe transfer resume (FF-6)', () => {
     const locB = { origin: 'https://shipri.app', pathname: '/', search: '', hash: '' };
 
     const controllerA = createRoomBoardController({
+      legacyAuth: true,
       signalingClient: clientA,
       peerConnectionFactory: pcFactoryA,
       storage: storageA,
@@ -372,6 +373,7 @@ describe('Board reconnection and safe transfer resume (FF-6)', () => {
       autoConnect: true,
     });
     const controllerB = createRoomBoardController({
+      legacyAuth: true,
       signalingClient: clientB,
       peerConnectionFactory: pcFactoryB,
       storage: storageB,
@@ -905,6 +907,7 @@ describe('Board reconnection and safe transfer resume (FF-6)', () => {
     };
 
     const controllerA = createRoomBoardController({
+      legacyAuth: true,
       signalingClient: clientA,
       peerConnectionFactory: pcFactoryA,
       storage: storageA,
@@ -916,6 +919,7 @@ describe('Board reconnection and safe transfer resume (FF-6)', () => {
       autoConnect: true,
     });
     const controllerB = createRoomBoardController({
+      legacyAuth: true,
       signalingClient: clientB,
       peerConnectionFactory: pcFactoryB,
       storage: storageB,
