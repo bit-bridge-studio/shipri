@@ -348,6 +348,8 @@ services:
       - ROOM_CLEANUP_INTERVAL_MS=${ROOM_CLEANUP_INTERVAL_MS:-60000}
       - ROOM_CREATE_RATE_LIMIT_MAX=${ROOM_CREATE_RATE_LIMIT_MAX:-10}
       - ROOM_CREATE_RATE_LIMIT_WINDOW_MS=${ROOM_CREATE_RATE_LIMIT_WINDOW_MS:-60000}
+      - ROOM_JOIN_RATE_LIMIT_MAX=${ROOM_JOIN_RATE_LIMIT_MAX:-10}
+      - ROOM_JOIN_RATE_LIMIT_WINDOW_MS=${ROOM_JOIN_RATE_LIMIT_WINDOW_MS:-60000}
       - STUN_URLS=${STUN_URLS:-stun:stun.l.google.com:19302,stun:stun1.l.google.com:19302}
       - TURN_URLS=${TURN_URLS:-}
       - TURN_CREDENTIAL_TTL_SECONDS=${TURN_CREDENTIAL_TTL_SECONDS:-7200}
@@ -490,6 +492,10 @@ interface FullBackendDeploymentEnv {
   // Per-IP room:create limit and window in milliseconds before RATE_LIMITED (default 10 per 60000ms).
   ROOM_CREATE_RATE_LIMIT_MAX: number;
   ROOM_CREATE_RATE_LIMIT_WINDOW_MS: number;
+
+  // Per-IP room:join limit and window in milliseconds (default 10 per 60000ms).
+  ROOM_JOIN_RATE_LIMIT_MAX: number;
+  ROOM_JOIN_RATE_LIMIT_WINDOW_MS: number;
 
   // Comma-separated STUN and TURN/TURNS URLs consumed by ice:get.
   STUN_URLS: string;
