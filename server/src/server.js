@@ -9,7 +9,7 @@ import {
   createNetworkGroupResolver,
   getNearbyChannelName,
 } from './nearby.js';
-import { createRoomCreateRateLimiter, resolveClientIp } from './rate-limit.js';
+import { createRoomCreateRateLimiter, createRoomJoinRateLimiter, resolveClientIp } from './rate-limit.js';
 import { verifyAuthToken } from './room-auth.js';
 import {
   SIGNAL_DATA_MAX_BYTES,
@@ -99,6 +99,11 @@ export function createSignalingServer(options = {}) {
     windowMs: config.nearbyJoinRateLimitWindowMs,
     now,
   });
+  const roomJoinRateLimiter = createRoomJoinRateLimiter({
+    maxAttempts: config.roomJoinRateLimitMax,
+    windowMs: config.roomJoinRateLimitWindowMs,
+    now,
+  });
   const networkGroupResolver = createNetworkGroupResolver({
     salt: options?.nearbySalt,
   });
@@ -170,6 +175,7 @@ export function createSignalingServer(options = {}) {
     }
     rateLimiter.purgeExpired();
     nearbyJoinRateLimiter.purgeExpired();
+    roomJoinRateLimiter.purgeExpired();
     return expiredRooms.length;
   }
 
@@ -367,6 +373,15 @@ export function createSignalingServer(options = {}) {
 
     // 2. Second peer joins room
     socket.on('room:join', (payload) => {
+      const rateLimit = roomJoinRateLimiter.consume(socketClientIp);
+      if (!rateLimit.allowed) {
+        emitRoomError(socket, createRoomError(
+          'RATE_LIMITED',
+          'Too many room join attempts. Try again later.',
+        ));
+        return;
+      }
+
       const validation = validateRoomJoinPayload(payload, {
         requireRoomAuth: config.requireRoomAuth,
       });
@@ -379,6 +394,7 @@ export function createSignalingServer(options = {}) {
       const room = resolveActiveRoom(roomId);
 
       if (!room) {
+        roomJoinRateLimiter.recordNotFound(socketClientIp);
         emitRoomError(
           socket,
           createRoomError(
@@ -439,6 +455,7 @@ export function createSignalingServer(options = {}) {
         peerId,
         socketId: socket.id,
       });
+      roomJoinRateLimiter.recordSuccess(socketClientIp);
       socket.join(roomId);
 
       logger.peerJoined(roomId);
@@ -923,6 +940,7 @@ export function createSignalingServer(options = {}) {
         roomStore.clear();
         rateLimiter.clear();
         nearbyJoinRateLimiter.clear();
+        roomJoinRateLimiter.clear();
         resolve();
         return;
       }
@@ -932,6 +950,7 @@ export function createSignalingServer(options = {}) {
         roomStore.clear();
         rateLimiter.clear();
         nearbyJoinRateLimiter.clear();
+        roomJoinRateLimiter.clear();
         if (error) {
           reject(error);
           return;
@@ -950,6 +969,7 @@ export function createSignalingServer(options = {}) {
     config,
     roomStore,
     rateLimiter,
+    roomJoinRateLimiter,
     activeRooms,
     socketRooms,
     sweepExpiredRooms,

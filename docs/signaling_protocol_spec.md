@@ -568,6 +568,7 @@ Validation precedence order:
   3. **Socket membership check (`UNAUTHORIZED`)**: reject if the socket already belongs to an active room.
   4. **Room capacity check (`SERVER_BUSY`)**: after purging any expired rooms, reject if `activeRooms.size >= MAX_ROOMS`.
 * **For room-targeted events (`room:join`, `room:leave`, `signal:forward`, `ice:get`)**:
+  * `room:join` first checks the resolved IP against `ROOM_JOIN_RATE_LIMIT_MAX` (default `10`) within `ROOM_JOIN_RATE_LIMIT_WINDOW_MS` (default `60000` ms), honoring `TRUST_PROXY`. Three `ROOM_NOT_FOUND` probes from one IP trigger a cooldown for one configured window. `RATE_LIMITED` takes precedence over payload validation and room lookup.
   1. **Payload shape and non-`roomId` fields (`INVALID_PAYLOAD`)**: plain object, no unsupported fields, non-empty `authToken` (`1..256` chars) on `room:join` when `REQUIRE_ROOM_AUTH=true`, and plain-object `signalData` on `signal:forward`.
   2. **Canonical `roomId` format (`INVALID_ROOM_ID`)**: string matching `^[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{5}$`.
   3. **Active room & lazy TTL/lifetime check (`ROOM_NOT_FOUND`)**: room must exist and satisfy `now < room.expiresAt && now < room.maxExpiresAt`; expired rooms are deleted before rejecting with `ROOM_NOT_FOUND`.
@@ -581,7 +582,7 @@ Validation precedence order:
 | :--- | :--- | :--- |
 | `INVALID_PAYLOAD` | All client-to-server events | The payload is not a plain object, contains unsupported top-level fields, or has an invalid required field other than `roomId` (such as missing/malformed `authVerifier` on `room:create`, missing/empty/oversized `authToken` on `room:join` when `REQUIRE_ROOM_AUTH=true`, or missing/non-object `signalData` on `signal:forward`). |
 | `INVALID_ROOM_ID` | `room:join`, `room:leave`, `signal:forward`, `ice:get` | `roomId` is missing, is not a string, or does not match `^[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{5}$`. |
-| `RATE_LIMITED` | `room:create` | The resolved client IP exceeded `ROOM_CREATE_RATE_LIMIT_MAX` within `ROOM_CREATE_RATE_LIMIT_WINDOW_MS`. |
+| `RATE_LIMITED` | `room:create`, `room:join` | The resolved client IP exceeded its configured event budget, or repeated missing-room join probes triggered a temporary cooldown. |
 | `ROOM_NOT_FOUND` | `room:join`, `room:leave`, `signal:forward`, `ice:get` (plus periodic expiry notice) | The validated `roomId` has no active in-memory room, or the room expired via `ROOM_IDLE_TTL_MS` or `ROOM_MAX_LIFETIME_MS`. |
 | `UNAUTHORIZED` | `room:create`, `room:join`, `room:leave`, `signal:forward`, `ice:get` | A socket that already belongs to a Shipri room tries to create or join another room, a `room:join` presents an invalid `authToken` against `room.authVerifierHash`, or a non-member socket tries to leave, relay a signal, or fetch ICE configuration. |
 | `ROOM_FULL` | `room:join` | An authorized, unaffiliated socket tries to join a room that already has two active peers. |

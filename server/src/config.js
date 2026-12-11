@@ -20,6 +20,8 @@ export const DEFAULT_ROOM_MAX_LIFETIME_MS = 14_400_000;
 export const DEFAULT_ROOM_CLEANUP_INTERVAL_MS = 60_000;
 export const DEFAULT_ROOM_CREATE_RATE_LIMIT_MAX = 10;
 export const DEFAULT_ROOM_CREATE_RATE_LIMIT_WINDOW_MS = 60_000;
+export const DEFAULT_ROOM_JOIN_RATE_LIMIT_MAX = 10;
+export const DEFAULT_ROOM_JOIN_RATE_LIMIT_WINDOW_MS = 60_000;
 export const DEFAULT_NEARBY_MAX_ROOMS_PER_GROUP = 10;
 export const DEFAULT_NEARBY_JOIN_RATE_LIMIT_MAX = 15;
 export const DEFAULT_NEARBY_JOIN_RATE_LIMIT_WINDOW_MS = 60_000;
@@ -461,6 +463,20 @@ function buildValidatedConfig(values, turnSharedSecret) {
       86_400_000,
       'ROOM_CREATE_RATE_LIMIT_WINDOW_MS',
     ),
+    roomJoinRateLimitMax: parseIntegerInRange(
+      values.roomJoinRateLimitMax,
+      DEFAULT_ROOM_JOIN_RATE_LIMIT_MAX,
+      1,
+      100_000,
+      'ROOM_JOIN_RATE_LIMIT_MAX',
+    ),
+    roomJoinRateLimitWindowMs: parseIntegerInRange(
+      values.roomJoinRateLimitWindowMs,
+      DEFAULT_ROOM_JOIN_RATE_LIMIT_WINDOW_MS,
+      1,
+      86_400_000,
+      'ROOM_JOIN_RATE_LIMIT_WINDOW_MS',
+    ),
     nearbyMaxRoomsPerGroup: parseIntegerInRange(
       values.nearbyMaxRoomsPerGroup,
       DEFAULT_NEARBY_MAX_ROOMS_PER_GROUP,
@@ -551,6 +567,8 @@ export function loadConfig(env = process.env) {
       roomCleanupIntervalMs: env.ROOM_CLEANUP_INTERVAL_MS,
       roomCreateRateLimitMax: env.ROOM_CREATE_RATE_LIMIT_MAX,
       roomCreateRateLimitWindowMs: env.ROOM_CREATE_RATE_LIMIT_WINDOW_MS,
+      roomJoinRateLimitMax: env.ROOM_JOIN_RATE_LIMIT_MAX,
+      roomJoinRateLimitWindowMs: env.ROOM_JOIN_RATE_LIMIT_WINDOW_MS,
       nearbyMaxRoomsPerGroup: env.NEARBY_MAX_ROOMS_PER_GROUP,
       nearbyJoinRateLimitMax: env.NEARBY_JOIN_RATE_LIMIT_MAX,
       nearbyJoinRateLimitWindowMs: env.NEARBY_JOIN_RATE_LIMIT_WINDOW_MS,
@@ -633,6 +651,14 @@ export function resolveServerConfig(options = {}) {
         options.roomCreateRateLimitWindowMs !== undefined
           ? options.roomCreateRateLimitWindowMs
           : baseEnv.ROOM_CREATE_RATE_LIMIT_WINDOW_MS,
+      roomJoinRateLimitMax:
+        options.roomJoinRateLimitMax !== undefined
+          ? options.roomJoinRateLimitMax
+          : baseEnv.ROOM_JOIN_RATE_LIMIT_MAX,
+      roomJoinRateLimitWindowMs:
+        options.roomJoinRateLimitWindowMs !== undefined
+          ? options.roomJoinRateLimitWindowMs
+          : baseEnv.ROOM_JOIN_RATE_LIMIT_WINDOW_MS,
       nearbyMaxRoomsPerGroup:
         options.nearbyMaxRoomsPerGroup !== undefined
           ? options.nearbyMaxRoomsPerGroup

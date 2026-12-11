@@ -3,6 +3,7 @@ import { afterEach, describe, expect, test } from 'vitest';
 import { createSafeLogger } from '../src/logger.js';
 import {
   createRoomCreateRateLimiter,
+  createRoomJoinRateLimiter,
   resolveClientIp,
 } from '../src/rate-limit.js';
 import { deriveRoomAuthFromMasterSecret } from '../src/room-auth.js';
@@ -102,9 +103,91 @@ describe('resolveClientIp and TRUST_PROXY boundaries', () => {
     expect(limiter.size()).toBe(0);
     expect(limiter.consume('198.51.100.1').allowed).toBe(true);
   });
+
+  test('throttles repeated missing-room probes before the normal per-IP quota and expires cleanly', () => {
+    let nowMs = 1_700_000_000_000;
+    const limiter = createRoomJoinRateLimiter({ maxAttempts: 10, windowMs: 60_000, now: () => nowMs });
+    for (let i = 0; i < 3; i += 1) {
+      expect(limiter.consume('198.51.100.1').allowed).toBe(true);
+      limiter.recordNotFound('198.51.100.1');
+    }
+    expect(limiter.consume('198.51.100.1')).toMatchObject({ allowed: false, remaining: 0, resetAt: nowMs + 60_000 });
+    expect(limiter.consume('198.51.100.1').remaining).toBe(0);
+    limiter.recordSuccess('198.51.100.1');
+    expect(limiter.consume('198.51.100.1').remaining).toBe(6);
+    limiter.recordNotFound('198.51.100.3');
+    expect(limiter.size()).toBe(2);
+    expect(limiter.consume('198.51.100.2').allowed).toBe(true);
+    nowMs += 60_001;
+    limiter.purgeExpired();
+    expect(limiter.size()).toBe(0);
+    expect(limiter.consume('198.51.100.1').allowed).toBe(true);
+    limiter.clear();
+    expect(limiter.size()).toBe(0);
+  });
 });
 
 describe('abuse controls, capacity limits, CORS, and safe operational logging', () => {
+  test('limits room:join before lookup and ignores spoofed forwarded IPs by default', async () => {
+    let currentTime = 1_700_000_000_000;
+    const server = await startIsolatedServer({
+      roomJoinRateLimitMax: 2,
+      roomJoinRateLimitWindowMs: 60_000,
+      trustProxy: false,
+      now: () => currentTime,
+    }, servers);
+    const client = await createSocketClient(server.baseUrl, {
+      extraHeaders: { 'x-forwarded-for': '203.0.113.10' },
+    });
+    clients.add(client);
+    for (let i = 0; i < 2; i += 1) {
+      const error = waitForEvent(client, 'room:error');
+      client.emit('room:join', { roomId: 'K7M9P' });
+      expect((await error).code).toBe('ROOM_NOT_FOUND');
+    }
+    const spoofedClient = await createSocketClient(server.baseUrl, {
+      extraHeaders: { 'x-forwarded-for': '198.51.100.99' },
+    });
+    clients.add(spoofedClient);
+    const blocked = waitForEvent(spoofedClient, 'room:error');
+    spoofedClient.emit('room:join', { invalid: true });
+    expect((await blocked).code).toBe('RATE_LIMITED');
+    expect(server.roomJoinRateLimiter.size()).toBe(1);
+    currentTime += 60_001;
+    server.sweepExpiredRooms();
+    expect(server.roomJoinRateLimiter.size()).toBe(0);
+    await server.close();
+    expect(server.roomJoinRateLimiter.size()).toBe(0);
+  });
+
+  test('separates join budgets by trusted forwarded IP without logging addresses', async () => {
+    const messages = [];
+    const server = await startIsolatedServer({
+      roomJoinRateLimitMax: 1,
+      trustProxy: 1,
+      logger: createSafeLogger({ sink: (message) => messages.push(message) }),
+    }, servers);
+    const fromA = await createSocketClient(server.baseUrl, {
+      extraHeaders: { 'x-forwarded-for': '198.51.100.20' },
+    });
+    const fromB = await createSocketClient(server.baseUrl, {
+      extraHeaders: { 'x-forwarded-for': '198.51.100.21' },
+    });
+    clients.add(fromA);
+    clients.add(fromB);
+
+    const join = async (socket) => {
+      const error = waitForEvent(socket, 'room:error');
+      socket.emit('room:join', { roomId: 'K7M9P' });
+      return (await error).code;
+    };
+    expect(await join(fromA)).toBe('ROOM_NOT_FOUND');
+    expect(await join(fromA)).toBe('RATE_LIMITED');
+    expect(await join(fromB)).toBe('ROOM_NOT_FOUND');
+    expect(messages.join('\n')).not.toContain('198.51.100.20');
+    expect(messages.join('\n')).not.toContain('198.51.100.21');
+  });
+
   test('enforces per-IP room:create rate limiting, TRUST_PROXY behavior, and RATE_LIMITED precedence', async () => {
     let currentTime = 1_700_000_000_000;
     const server = await startIsolatedServer(
