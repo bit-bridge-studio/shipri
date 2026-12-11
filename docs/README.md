@@ -19,6 +19,7 @@ These conventions resolve conflicts between older specification drafts and must 
 9. **Peer room model**: after joining, both room members are equal peers. Creator/joiner and offerer/answerer describe signaling duties only and never determine who may publish or download a file.
 10. **Shared file board**: each peer may advertise local files to the other peer through the encrypted P2P control channel. Files remain on the owner's device and are transferred only after the remote peer explicitly requests a download and chooses a persistence target.
 11. **Backend privacy boundary**: the signaling backend never receives the shared file board, plaintext file metadata, file requests, file contents, or transfer progress.
+12. **Current room key agreement**: code, link, QR, and Nearby joins use ephemeral ECDH P-256 public JWK exchange and HKDF-SHA256. Share URLs contain only `/room/<CODE>`; raw room keys never cross signaling. The older `#key=`/`authToken` flow remains documented as compatibility behavior.
 
 ---
 
