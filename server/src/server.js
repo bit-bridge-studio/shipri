@@ -22,6 +22,7 @@ import {
   validateNearbyVisibilityPayload,
   validateRoomCreatePayload,
   validateRoomJoinPayload,
+  validateRoomRekeyPayload,
   validateRoomLeavePayload,
   validateSignalForwardPayload,
 } from './room-id.js';
@@ -43,6 +44,10 @@ function removePeerFromRoom(
     peerIndex,
   );
   socket.leave(room.roomId);
+
+  if (!roomDeleted && room.ecdhMode) {
+    room.creatorPublicKeyJwk = null;
+  }
 
   if (roomDeleted) {
     if (previousNearbyGroupId) {
@@ -359,6 +364,7 @@ export function createSignalingServer(options = {}) {
         peerId,
         socketId: socket.id,
         authVerifierHash: validation.authVerifierHash ?? null,
+        creatorPublicKeyJwk: validation.creatorPublicKeyJwk ?? null,
       });
       roomsCreatedTotal += 1;
       socket.join(roomId);
@@ -390,7 +396,7 @@ export function createSignalingServer(options = {}) {
         return;
       }
 
-      const { roomId, authToken } = validation;
+      const { roomId, authToken, joinerPublicKeyJwk } = validation;
       const room = resolveActiveRoom(roomId);
 
       if (!room) {
@@ -415,6 +421,16 @@ export function createSignalingServer(options = {}) {
             roomId,
           ),
         );
+        return;
+      }
+
+      if (room.ecdhMode && !room.creatorPublicKeyJwk) {
+        emitRoomError(socket, createRoomError('SERVER_BUSY', 'Room key is being refreshed.', roomId));
+        return;
+      }
+
+      if (room.ecdhMode !== Boolean(joinerPublicKeyJwk)) {
+        emitRoomError(socket, createRoomError('INVALID_PAYLOAD', 'Invalid room:join payload.', roomId));
         return;
       }
 
@@ -463,11 +479,13 @@ export function createSignalingServer(options = {}) {
         roomId,
         peerId,
         negotiationDuty: 'answerer',
+        ...(room.creatorPublicKeyJwk ? { creatorPublicKeyJwk: { ...room.creatorPublicKeyJwk } } : {}),
       });
 
       io.to(existingPeer.socketId).emit('peer:joined', {
         roomId,
         peerId,
+        ...(joinerPublicKeyJwk ? { joinerPublicKeyJwk: { ...joinerPublicKeyJwk } } : {}),
       });
 
       if (previousNearbyGroupId) {
@@ -476,6 +494,29 @@ export function createSignalingServer(options = {}) {
           discoverable: false,
         });
         broadcastNearbyList(previousNearbyGroupId);
+      }
+    });
+
+    socket.on('room:rekey', (payload) => {
+      const validation = validateRoomRekeyPayload(payload);
+      if (!validation.ok) {
+        emitRoomError(socket, validation.error);
+        return;
+      }
+      const room = resolveActiveRoom(validation.roomId);
+      if (!room) {
+        emitRoomError(socket, createRoomError('ROOM_NOT_FOUND', 'Room does not exist or has expired.', validation.roomId));
+        return;
+      }
+      if (!room.ecdhMode || room.peers.length !== 1 || room.peers[0].socketId !== socket.id) {
+        emitRoomError(socket, createRoomError('UNAUTHORIZED', 'Only the waiting creator can rekey this room.', validation.roomId));
+        return;
+      }
+      room.creatorPublicKeyJwk = validation.creatorPublicKeyJwk;
+      roomStore.touchRoom(room);
+      socket.emit('room:rekeyed', { roomId: validation.roomId });
+      if (room.discoverable && room.nearbyGroupId) {
+        broadcastNearbyList(room.nearbyGroupId);
       }
     });
 
