@@ -27,7 +27,7 @@ describe('prototype room authorization helpers and redaction', () => {
       authVerifier: 'secret_verifier_value_that_must_not_appear',
     });
     const joinSummary = sanitizeEventPayloadSummary('room:join', {
-      roomId: 'ship-83a1',
+      roomId: 'K32X3',
       authToken: 'secret_token_value_that_must_not_appear',
     });
     const customSummary = sanitizeEventPayloadSummary('custom:auth', {
@@ -37,7 +37,7 @@ describe('prototype room authorization helpers and redaction', () => {
 
     expect(createSummary).toBe('Create room');
     expect(createSummary).not.toContain('secret_verifier_value');
-    expect(joinSummary).toBe('Join room ship-83a1');
+    expect(joinSummary).toBe('Join room K32X3');
     expect(joinSummary).not.toContain('secret_token_value');
     expect(customSummary).toContain('authVerifier=[REDACTED]');
     expect(customSummary).toContain('authToken=[REDACTED]');
@@ -61,12 +61,12 @@ describe('prototype room authorization helpers and redaction', () => {
       authVerifier: 'A'.repeat(43),
     });
 
-    actions.joinRoom('ship-83a1');
-    expect(joinRoom).toHaveBeenLastCalledWith('ship-83a1');
+    actions.joinRoom('K32X3');
+    expect(joinRoom).toHaveBeenLastCalledWith('K32X3');
 
-    actions.joinRoom('ship-83a1', { authToken: 'B'.repeat(43) });
+    actions.joinRoom('K32X3', { authToken: 'B'.repeat(43) });
     expect(joinRoom).toHaveBeenLastCalledWith({
-      roomId: 'ship-83a1',
+      roomId: 'K32X3',
       authToken: 'B'.repeat(43),
     });
   });

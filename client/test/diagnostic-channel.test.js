@@ -101,7 +101,7 @@ function createConnectedDataChannelPair() {
   });
 
   const membership = {
-    roomId: 'ship-83a1',
+    roomId: 'K32X3',
     peerA: 'peer-a',
     peerB: 'peer-b',
   };
@@ -243,7 +243,7 @@ describe('diagnostic channel state defaults, validation, and prototype state int
 
     const withChannel = createInitialPrototypeState({
       connectionStatus: 'connected',
-      roomId: 'ship-83a1',
+      roomId: 'K32X3',
       peerState: 'connected',
       negotiationDuty: 'answerer',
       diagnosticChannel: {
@@ -278,7 +278,7 @@ describe('diagnostic channel state defaults, validation, and prototype state int
   test('diagnostic-state lifecycle reducers update, clear, and reset diagnosticChannel cleanly', () => {
     let state = createInitialPrototypeState({ connectionStatus: 'connected' });
     state = applyRoomCreated(state, {
-      roomId: 'ship-83a1',
+      roomId: 'K32X3',
       peerId: 'peer-a',
       negotiationDuty: 'offerer',
     });
@@ -299,7 +299,7 @@ describe('diagnostic channel state defaults, validation, and prototype state int
     expect(clearedErr.diagnosticChannel.lastError).toBeNull();
 
     const afterPeerLeft = applyPeerLeft(clearedErr, {
-      roomId: 'ship-83a1',
+      roomId: 'K32X3',
       peerId: 'peer-b',
       reason: 'leave',
     });
@@ -313,7 +313,7 @@ describe('diagnostic channel state defaults, validation, and prototype state int
     );
 
     const afterRejoin = applyRoomJoined(afterPeerLeft, {
-      roomId: 'ship-beef',
+      roomId: 'K3HRH',
       peerId: 'peer-z',
       negotiationDuty: 'answerer',
     });
@@ -328,17 +328,17 @@ describe('bidirectional diagnostic data-channel creation, ping/pong, and text ex
     const pair = createConnectedDataChannelPair();
 
     pair.socketA.simulateServerEvent('room:created', {
-      roomId: 'ship-83a1',
+      roomId: 'K32X3',
       peerId: 'peer-a',
       negotiationDuty: 'offerer',
     });
     pair.socketB.simulateServerEvent('room:joined', {
-      roomId: 'ship-83a1',
+      roomId: 'K32X3',
       peerId: 'peer-b',
       negotiationDuty: 'answerer',
     });
     pair.socketA.simulateServerEvent('peer:joined', {
-      roomId: 'ship-83a1',
+      roomId: 'K32X3',
       peerId: 'peer-b',
     });
 
@@ -715,17 +715,17 @@ describe('diagnostic channel cleanup, detachment, and generation isolation', () 
     // End-to-end harness teardown: peer:left -> closed, room:leave -> reset, disconnect -> reset, dispose -> detached.
     const pair = createConnectedDataChannelPair();
     pair.socketA.simulateServerEvent('room:created', {
-      roomId: 'ship-83a1',
+      roomId: 'K32X3',
       peerId: 'peer-a',
       negotiationDuty: 'offerer',
     });
     pair.socketB.simulateServerEvent('room:joined', {
-      roomId: 'ship-83a1',
+      roomId: 'K32X3',
       peerId: 'peer-b',
       negotiationDuty: 'answerer',
     });
     pair.socketA.simulateServerEvent('peer:joined', {
-      roomId: 'ship-83a1',
+      roomId: 'K32X3',
       peerId: 'peer-b',
     });
     await flushMicrotasks();
@@ -745,7 +745,7 @@ describe('diagnostic channel cleanup, detachment, and generation isolation', () 
 
     // peer:left on offerer detaches chA1 (onmessage = null), closes channel, preserves transcript until replacement/reset.
     pair.socketA.simulateServerEvent('peer:left', {
-      roomId: 'ship-83a1',
+      roomId: 'K32X3',
       peerId: 'peer-b',
       reason: 'leave',
     });
@@ -767,7 +767,7 @@ describe('diagnostic channel cleanup, detachment, and generation isolation', () 
     expect(pair.controllerA.getState().messages).toHaveLength(1);
 
     // room:leave resets transient channel state cleanly on peer A.
-    pair.clientA.leaveRoom('ship-83a1');
+    pair.clientA.leaveRoom('K32X3');
     expect(pair.controllerA.getState()).toEqual(
       createInitialDiagnosticChannelState(),
     );
@@ -853,17 +853,17 @@ describe('diagnostic channel cleanup, detachment, and generation isolation', () 
     // Verify harness.dispose() detaches an open channel cleanly.
     const pair = createConnectedDataChannelPair();
     pair.socketA.simulateServerEvent('room:created', {
-      roomId: 'ship-83a1',
+      roomId: 'K32X3',
       peerId: 'peer-a',
       negotiationDuty: 'offerer',
     });
     pair.socketB.simulateServerEvent('room:joined', {
-      roomId: 'ship-83a1',
+      roomId: 'K32X3',
       peerId: 'peer-b',
       negotiationDuty: 'answerer',
     });
     pair.socketA.simulateServerEvent('peer:joined', {
-      roomId: 'ship-83a1',
+      roomId: 'K32X3',
       peerId: 'peer-b',
     });
     await flushMicrotasks();
@@ -908,7 +908,7 @@ describe('App static markup for Diagnostic Data Channel panel', () => {
         React.createElement(App, {
           initialState: {
             connectionStatus: 'connected',
-            roomId: 'ship-83a1',
+            roomId: 'K32X3',
             peerState: 'connected',
             entryRole: duty === 'offerer' ? 'creator' : 'joiner',
             negotiationDuty: duty,

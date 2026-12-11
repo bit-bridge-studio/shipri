@@ -47,7 +47,7 @@ Since the encryption logic executes entirely on the client, exposing the code in
     This wipes the key from the active screen and address bar while keeping the connection running in RAM (with optional tab-scoped `sessionStorage` recovery wiped on leave/reset per `architectural_audit.md` Section `2.4`).
 
 ### 2.4. HKDF Domain Separation for Room Authorization vs. E2EE Keys
-* **Risk**: If room authorization reuses the short public `roomId` (`ship-[a-f0-9]{4}`), attackers can enumerate rooms and block legitimate peers (slot-DoS). Conversely, if room authorization reuses E2EE key material or travels in HTTP paths/queries, the untrusted signaling server or HTTP proxy logs could compromise E2EE confidentiality.
+* **Risk**: If room authorization reuses the short public `roomId` (`[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{5}`), attackers can enumerate rooms and block legitimate peers (slot-DoS). Conversely, if room authorization reuses E2EE key material or travels in HTTP paths/queries, the untrusted signaling server or HTTP proxy logs could compromise E2EE confidentiality.
 * **Mitigation**:
   * Production clients derive `roomAuthToken` from the 256-bit `#key=` fragment master secret using one-way HKDF-SHA256 with constant domain `salt: "shipri-room-auth-salt-v1"` and `info: "shipri-room-auth-v1"` (`signaling_protocol_spec.md` Section `2.2.1`).
   * E2EE AES-GCM keys (`shipri-board-metadata-v1`, `shipri-control-v1`, `shipri-file-chunks-v1`) use per-room `salt: "shipri:${roomId}"` and separate `info` labels (`security_e2ee_spec.md` Section `2.2`).
@@ -76,13 +76,13 @@ The signaling server handles active WebSocket rooms in memory. In a public, open
       return;
     }
     ```
-  * **CSPRNG Room & Peer IDs**: Generate the random suffix of `ship-[a-f0-9]{4}` with Node.js `crypto.randomBytes(2)` (checked unique against `activeRooms`) and opaque `peerId` values with `crypto.randomBytes(8)`, never `Math.random()`.
+  * **CSPRNG Room & Peer IDs**: Generate five unbiased characters from `23456789ABCDEFGHJKLMNPQRSTUVWXYZ` using Node.js `crypto.randomBytes(5)` (checked unique against `activeRooms`) and opaque `peerId` values with `crypto.randomBytes(8)`, never `Math.random()`.
 
 ### 3.2. Socket Room Spoofing, Slot-DoS & Connection Injection
-* **Risk**: Because `ship-[a-f0-9]{4}` has only 65,536 values, an attacker could scan room IDs to occupy the second peer slot (slot-DoS), probe room occupancy, or inject spoofed signaling messages.
+* **Risk**: Because `[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{5}` has 33,554,432 possible values, an attacker could scan room IDs to occupy the second peer slot (slot-DoS), probe room occupancy, or inject spoofed signaling messages.
 * **Mitigation**:
   * **Independent Room Authorization (`REQUIRE_ROOM_AUTH = true`)**: Production startup must fail if `REQUIRE_ROOM_AUTH=false` while `NODE_ENV=production`. On `room:create`, the creator supplies `authVerifier` (43-char unpadded `base64url` SHA-256 digest of `authToken`), stored in `Room.authVerifierHash` as a 32-byte `Buffer`. On `room:join`, the server computes `SHA-256(utf8(authToken))` and verifies it via `crypto.timingSafeEqual(candidateHash, room.authVerifierHash)` before checking capacity (`ROOM_FULL`). Checking `authToken` first prevents unauthenticated attackers from probing whether a room has 1 or 2 peers, and storing only the SHA-256 hash of `authToken` prevents server-memory disclosure from revealing a valid `authToken`.
-  * **Validation Precedence & Capacity**: Enforce the frozen validation precedence (`RATE_LIMITED` / payload / membership / `MAX_ROOMS` on `room:create`; payload shape -> canonical `/^ship-[a-f0-9]{4}$/` `roomId` -> active non-expired room -> `UNAUTHORIZED` -> `ROOM_FULL` / `PEER_UNAVAILABLE` -> `SERVER_BUSY` on room-targeted events). Room capacity is strictly `2`.
+  * **Validation Precedence & Capacity**: Enforce the frozen validation precedence (`RATE_LIMITED` / payload / membership / `MAX_ROOMS` on `room:create`; payload shape -> canonical `/^[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{5}$/` `roomId` -> active non-expired room -> `UNAUTHORIZED` -> `ROOM_FULL` / `PEER_UNAVAILABLE` -> `SERVER_BUSY` on room-targeted events). Room capacity is strictly `2`.
   * **O(1) Membership & Signal Relay**: Maintain a synchronized `socketRooms` reverse index. On `signal:forward`, verify active membership via `socketRooms` and `room.peers` (`UNAUTHORIZED`), require a second active peer (`PEER_UNAVAILABLE`), and relay `{ roomId, peerId, signalData }` via `io.to(targetPeer.socketId)` without inspecting, logging, or mutating `signalData`.
 
 ### 3.3. CORS Restrictions & Privacy-Safe Operational Logging

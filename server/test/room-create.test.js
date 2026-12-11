@@ -90,7 +90,7 @@ describe('peer ID generation and room:create payload validation', () => {
     expect(validateRoomCreatePayload({})).toEqual({ ok: true });
   });
 
-  test.each([[null], [undefined], ['ship-83a1'], [[]], [123]])(
+  test.each([[null], [undefined], ['K32X3'], [[]], [123]])(
     'validateRoomCreatePayload rejects non-object payload %j with INVALID_PAYLOAD',
     (payload) => {
       const result = validateRoomCreatePayload(payload);
@@ -101,7 +101,7 @@ describe('peer ID generation and room:create payload validation', () => {
     },
   );
 
-  test.each([{ roomId: 'ship-83a1' }, { extra: true }])(
+  test.each([{ roomId: 'K32X3' }, { extra: true }])(
     'validateRoomCreatePayload rejects unsupported fields %j with INVALID_PAYLOAD',
     (payload) => {
       const result = validateRoomCreatePayload(payload);
@@ -185,7 +185,7 @@ describe('Socket.IO room:create lifecycle', () => {
     ['bad'],
     [[]],
     [{ extra: true }],
-    [{ roomId: 'ship-83a1' }],
+    [{ roomId: 'K32X3' }],
   ])(
     'rejects malformed room:create payload %j with INVALID_PAYLOAD without creating a room',
     async (payload) => {

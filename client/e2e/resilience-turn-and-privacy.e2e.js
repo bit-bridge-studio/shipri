@@ -43,7 +43,7 @@ test.describe('Resilience, forced TURN, errors, and backend privacy E2E (ticket 
 
       // 2. Non-existent room -> ROOM_NOT_FOUND
       const randomKey = generateMasterKey().masterKeyBase64Url;
-      await peerB.page.goto(`${clientUrl}/room/ship-ffff#key=${randomKey}`);
+      await peerB.page.goto(`${clientUrl}/room/K3ZZZ#key=${randomKey}`);
       await expect(peerB.page.getByRole('alert')).toContainText('Room not found or expired');
       await peerB.page.getByRole('button', { name: 'Dismiss' }).click();
 

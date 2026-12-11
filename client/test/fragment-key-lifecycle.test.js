@@ -44,11 +44,11 @@ describe('URL fragment key lifecycle (ticket [44])', () => {
 
     const shareUrl = buildRoomShareUrl({
       origin: 'https://shipri.app',
-      roomId: 'ship-1a2b',
+      roomId: 'K28KD',
       masterKeyBase64Url: first.masterKeyBase64Url,
     });
     expect(shareUrl).toBe(
-      `https://shipri.app/room/ship-1a2b#key=${first.masterKeyBase64Url}`,
+      `https://shipri.app/room/K28KD#key=${first.masterKeyBase64Url}`,
     );
   });
 
@@ -56,7 +56,7 @@ describe('URL fragment key lifecycle (ticket [44])', () => {
     const { masterKeyBase64Url, masterKeyBytes } = generateMasterKey();
     const locationObj = {
       origin: 'https://shipri.app',
-      pathname: '/room/ship-1a2b',
+      pathname: '/room/K28KD',
       search: '',
       hash: `#key=${masterKeyBase64Url}`,
     };
@@ -75,7 +75,7 @@ describe('URL fragment key lifecycle (ticket [44])', () => {
     expect(historyObj.replaceState).toHaveBeenCalledWith(
       null,
       '',
-      '/room/ship-1a2b',
+      '/room/K28KD',
     );
     expect(locationObj.hash).toBe('');
   });
@@ -85,7 +85,7 @@ describe('URL fragment key lifecycle (ticket [44])', () => {
     const { masterKeyBase64Url } = generateMasterKey();
     const locationObj = {
       origin: 'https://shipri.app',
-      pathname: '/room/ship-9f01',
+      pathname: '/room/K39S3',
       search: '',
       hash: `#key=${masterKeyBase64Url}`,
     };
@@ -102,15 +102,15 @@ describe('URL fragment key lifecycle (ticket [44])', () => {
     });
 
     // Initial join extracts, strips fragment, and caches in sessionStorage
-    const joined = lifecycle.resolveForRoom('ship-9f01');
+    const joined = lifecycle.resolveForRoom('K39S3');
     expect(joined.ok).toBe(true);
     expect(joined.source).toBe('fragment');
     expect(historyObj.replaceState).toHaveBeenCalledWith(
       null,
       '',
-      '/room/ship-9f01',
+      '/room/K39S3',
     );
-    const storageKey = `${SESSION_STORAGE_PREFIX}ship-9f01`;
+    const storageKey = `${SESSION_STORAGE_PREFIX}K39S3`;
     expect(storage.setItem).toHaveBeenCalledWith(
       storageKey,
       expect.any(String),
@@ -123,7 +123,7 @@ describe('URL fragment key lifecycle (ticket [44])', () => {
       locationObj,
       historyObj,
     });
-    const recovered = reloadedLifecycle.resolveForRoom('ship-9f01');
+    const recovered = reloadedLifecycle.resolveForRoom('K39S3');
     expect(recovered.ok).toBe(true);
     expect(recovered.source).toBe('session_storage');
     expect(recovered.masterKeyBase64Url).toBe(masterKeyBase64Url);
@@ -138,23 +138,23 @@ describe('URL fragment key lifecycle (ticket [44])', () => {
     expect(reloadedLifecycle.getActiveSession()).toBeNull();
 
     // Terminal room error also wipes sessionStorage and memory
-    const created = reloadedLifecycle.createForRoom('ship-44aa');
+    const created = reloadedLifecycle.createForRoom('K2K7C');
     expect(created.ok).toBe(true);
     expect(
-      storage.snapshot()[`${SESSION_STORAGE_PREFIX}ship-44aa`],
+      storage.snapshot()[`${SESSION_STORAGE_PREFIX}K2K7C`],
     ).toBeDefined();
     reloadedLifecycle.handleTerminalRoomError('ROOM_NOT_FOUND');
     expect(
-      storage.snapshot()[`${SESSION_STORAGE_PREFIX}ship-44aa`],
+      storage.snapshot()[`${SESSION_STORAGE_PREFIX}K2K7C`],
     ).toBeUndefined();
     expect(reloadedLifecycle.getActiveSession()).toBeNull();
 
     // Explicit session reset wipes cached key
-    const created2 = reloadedLifecycle.createForRoom('ship-55bb');
+    const created2 = reloadedLifecycle.createForRoom('K2PFV');
     expect(created2.ok).toBe(true);
     reloadedLifecycle.reset();
     expect(
-      storage.snapshot()[`${SESSION_STORAGE_PREFIX}ship-55bb`],
+      storage.snapshot()[`${SESSION_STORAGE_PREFIX}K2PFV`],
     ).toBeUndefined();
     expect(reloadedLifecycle.getActiveSession()).toBeNull();
   });
@@ -166,7 +166,7 @@ describe('URL fragment key lifecycle (ticket [44])', () => {
     // Malformed fragment still strips URL and returns safe error without echoing secret
     const badLoc = {
       origin: 'https://shipri.app',
-      pathname: '/room/ship-77cc',
+      pathname: '/room/K2XYE',
       search: '',
       hash: `#key=${malformedFragment}`,
     };
@@ -185,7 +185,7 @@ describe('URL fragment key lifecycle (ticket [44])', () => {
     expect(badHistory.replaceState).toHaveBeenCalledWith(
       null,
       '',
-      '/room/ship-77cc',
+      '/room/K2XYE',
     );
     expect(JSON.stringify(badResult)).not.toContain(malformedFragment);
 
@@ -193,7 +193,7 @@ describe('URL fragment key lifecycle (ticket [44])', () => {
     const leakedKey = generateMasterKey().masterKeyBase64Url;
     const queryLoc = {
       origin: 'https://shipri.app',
-      pathname: '/room/ship-77cc',
+      pathname: '/room/K2XYE',
       search: `?key=${leakedKey}`,
       hash: '',
     };
@@ -209,7 +209,7 @@ describe('URL fragment key lifecycle (ticket [44])', () => {
     // Missing key when neither fragment nor sessionStorage exists
     const emptyLoc = {
       origin: 'https://shipri.app',
-      pathname: '/room/ship-77cc',
+      pathname: '/room/K2XYE',
       search: '',
       hash: '',
     };
@@ -218,7 +218,7 @@ describe('URL fragment key lifecycle (ticket [44])', () => {
       locationObj: emptyLoc,
       historyObj: { replaceState: vi.fn() },
     });
-    const missing = lifecycle.resolveForRoom('ship-77cc');
+    const missing = lifecycle.resolveForRoom('K2XYE');
     expect(missing).toEqual({
       ok: false,
       code: 'MISSING_KEY',
@@ -227,14 +227,14 @@ describe('URL fragment key lifecycle (ticket [44])', () => {
 
     // Corrupted sessionStorage entry is cleared and rejected safely
     storage.setItem(
-      `${SESSION_STORAGE_PREFIX}ship-77cc`,
+      `${SESSION_STORAGE_PREFIX}K2XYE`,
       '{"masterKeyBase64Url":"corrupt","memberId":"bad"}',
     );
-    const corrupted = lifecycle.resolveForRoom('ship-77cc');
+    const corrupted = lifecycle.resolveForRoom('K2XYE');
     expect(corrupted.ok).toBe(false);
     expect(corrupted.code).toBe('INVALID_KEY');
     expect(
-      storage.snapshot()[`${SESSION_STORAGE_PREFIX}ship-77cc`],
+      storage.snapshot()[`${SESSION_STORAGE_PREFIX}K2XYE`],
     ).toBeUndefined();
   });
 
@@ -252,7 +252,7 @@ describe('URL fragment key lifecycle (ticket [44])', () => {
     });
 
     // Binding without pending key fails closed
-    expect(lifecycle.bindCreatedRoom('ship-11aa').code).toBe('MISSING_KEY');
+    expect(lifecycle.bindCreatedRoom('K26FC').code).toBe('MISSING_KEY');
 
     // Creator prepares key BEFORE room:create
     const pending = lifecycle.prepareCreation();
@@ -262,19 +262,19 @@ describe('URL fragment key lifecycle (ticket [44])', () => {
     expect(pending.masterKeyBase64Url).toHaveLength(43);
 
     // Server returns room:created -> bind exact pre-generated material to roomId
-    const bound = lifecycle.bindCreatedRoom('ship-11aa');
+    const bound = lifecycle.bindCreatedRoom('K26FC');
     expect(bound.ok).toBe(true);
-    expect(bound.roomId).toBe('ship-11aa');
+    expect(bound.roomId).toBe('K26FC');
     expect(bound.source).toBe('created');
     expect(bound.masterKeyBase64Url).toBe(pending.masterKeyBase64Url);
     expect(bound.masterKeyBytes).toEqual(pending.masterKeyBytes);
     expect(bound.memberId).toBe(pending.memberId);
-    expect(storage.snapshot()[`${SESSION_STORAGE_PREFIX}ship-11aa`]).toBeDefined();
+    expect(storage.snapshot()[`${SESSION_STORAGE_PREFIX}K26FC`]).toBeDefined();
 
     // Direct createForRoom(roomId, pregenerated) preserves caller key material
     const manual = generateMasterKey();
     const directMember = generateMemberId();
-    const direct = lifecycle.createForRoom('ship-22bb', {
+    const direct = lifecycle.createForRoom('K2APV', {
       masterKeyBytes: manual.masterKeyBytes,
       memberId: directMember,
     });

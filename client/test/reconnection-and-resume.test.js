@@ -1,3 +1,4 @@
+import { testRoomId } from './helpers/room-id.js';
 import { createHash } from 'node:crypto';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createLocalFileBoard } from '../src/board/local-board.js';
@@ -25,7 +26,7 @@ import { createRoomBoardController } from '../src/ui/room-board-controller.js';
 import { createMockSocketFactory } from './helpers/mock-socket.js';
 import { createMockPeerConnectionFactory } from './helpers/mock-webrtc.js';
 
-const ROOM_ID = 'ship-8d4c';
+const ROOM_ID = 'K35CE';
 
 afterEach(() => {
   vi.useRealTimers();
@@ -133,7 +134,7 @@ function createReconnectSignalingHarness() {
       const payload = args[0];
 
       if (event === 'room:create') {
-        const roomId = `ship-${(roomSeq++).toString(16).padStart(4, '0')}`;
+        const roomId = testRoomId(roomSeq++);
         const peerId = `peer-${peerSeq++}`;
         rooms.set(roomId, {
           authVerifier: payload.authVerifier,

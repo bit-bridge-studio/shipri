@@ -8,7 +8,7 @@ This document serves as the roadmap for the design phase of Project Shipri. It m
 
 These conventions resolve conflicts between older specification drafts and must be treated as the project baseline:
 
-1. **Room ID format**: room identifiers use the canonical format `ship-[a-f0-9]{4}`. Example: `ship-83a1`.
+1. **Room ID format**: room identifiers use exactly five uppercase characters from `23456789ABCDEFGHJKLMNPQRSTUVWXYZ` (33,554,432 combinations). Example: `K7M9P`.
 2. **Socket payload naming**: Socket.IO payloads use `roomId` in camelCase. Older references to `room_id` are non-canonical.
 3. **Room errors**: room failures are emitted through `room:error` with a stable `code` field. Older references to a dedicated `room:full` event are non-canonical.
 4. **WebRTC implementation**: the product uses native `RTCPeerConnection` and `RTCDataChannel` APIs by default. Helper libraries may be introduced only after dependency approval.

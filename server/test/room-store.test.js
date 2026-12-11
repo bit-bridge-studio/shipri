@@ -7,14 +7,14 @@ describe('createRoomStore', () => {
     const store = createRoomStore({ now: () => currentTime });
 
     const { room, peer } = store.createRoom({
-      roomId: 'ship-1a2b',
+      roomId: 'K28KD',
       peerId: 'peer-1111111111111111',
       socketId: 'socket-creator',
     });
 
     expect(store.size()).toBe(1);
-    expect(store.activeRooms.get('ship-1a2b')).toBe(room);
-    expect(store.socketRooms.get('socket-creator')).toBe('ship-1a2b');
+    expect(store.activeRooms.get('K28KD')).toBe(room);
+    expect(store.socketRooms.get('socket-creator')).toBe('K28KD');
     expect(peer).toEqual({
       peerId: 'peer-1111111111111111',
       socketId: 'socket-creator',
@@ -33,7 +33,7 @@ describe('createRoomStore', () => {
     expect(joiner.joinedAt).toBe(1_700_000_005_000);
     expect(room.peers).toHaveLength(2);
     expect(room.lastActivityAt).toBe(1_700_000_005_000);
-    expect(store.socketRooms.get('socket-joiner')).toBe('ship-1a2b');
+    expect(store.socketRooms.get('socket-joiner')).toBe('K28KD');
   });
 
   test('removes peers in O(1), deletes empty rooms immediately, and self-heals stale reverse entries', () => {
@@ -41,7 +41,7 @@ describe('createRoomStore', () => {
     const store = createRoomStore({ now: () => currentTime });
 
     const { room } = store.createRoom({
-      roomId: 'ship-9f0e',
+      roomId: 'K39SG',
       peerId: 'peer-aaaaaaaaaaaaaaaa',
       socketId: 'socket-1',
     });
@@ -56,7 +56,7 @@ describe('createRoomStore', () => {
     expect(firstRemoval.removedPeer.socketId).toBe('socket-2');
     expect(firstRemoval.remainingPeer.socketId).toBe('socket-1');
     expect(store.socketRooms.has('socket-2')).toBe(false);
-    expect(store.activeRooms.has('ship-9f0e')).toBe(true);
+    expect(store.activeRooms.has('K39SG')).toBe(true);
 
     const secondRemoval = store.removePeer(room, 0);
     expect(secondRemoval.roomDeleted).toBe(true);
@@ -64,7 +64,7 @@ describe('createRoomStore', () => {
     expect(store.size()).toBe(0);
     expect(store.socketRooms.size).toBe(0);
 
-    store.socketRooms.set('stale-socket', 'ship-dead');
+    store.socketRooms.set('stale-socket', 'K3RPF');
     expect(store.findSocketMembership('stale-socket')).toBeNull();
     expect(store.socketRooms.has('stale-socket')).toBe(false);
   });
@@ -72,7 +72,7 @@ describe('createRoomStore', () => {
   test('clears all rooms and socket indices cleanly', () => {
     const store = createRoomStore();
     store.createRoom({
-      roomId: 'ship-cafe',
+      roomId: 'K3LRY',
       peerId: 'peer-cccccccccccccccc',
       socketId: 'socket-c',
     });

@@ -1,3 +1,4 @@
+import { testRoomId } from './helpers/room-id.js';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, describe, expect, test, vi } from 'vitest';
@@ -29,7 +30,7 @@ import { createSignalingClient } from '../src/signaling/socket-client.js';
 import { createMockSocketFactory } from './helpers/mock-socket.js';
 import { createMockPeerConnectionFactory } from './helpers/mock-webrtc.js';
 
-const CANONICAL_ROOM_ID_PATTERN = /^ship-[a-f0-9]{4}$/;
+const CANONICAL_ROOM_ID_PATTERN = /^[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{5}$/;
 const DEFAULT_STUN_ICE_SERVERS = [
   {
     urls: [
@@ -164,7 +165,7 @@ function createPocRelaySocketFactory({ iceAvailable = true } = {}) {
         }
         roomSequence += 1;
         peerSequence += 1;
-        const roomId = `ship-${(0xa100 + roomSequence).toString(16).padStart(4, '0')}`;
+        const roomId = testRoomId(0xa100 + roomSequence);
         const peerId = `peer-${peerSequence}`;
         rooms.set(roomId, {
           roomId,
@@ -198,7 +199,7 @@ function createPocRelaySocketFactory({ iceAvailable = true } = {}) {
           emitRoomError(
             socket,
             'INVALID_ROOM_ID',
-            'roomId must match ship-[a-f0-9]{4}.',
+            'roomId must match [23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{5}.',
           );
           return socket;
         }
@@ -267,7 +268,7 @@ function createPocRelaySocketFactory({ iceAvailable = true } = {}) {
           emitRoomError(
             socket,
             'INVALID_ROOM_ID',
-            'roomId must match ship-[a-f0-9]{4}.',
+            'roomId must match [23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{5}.',
           );
           return socket;
         }
@@ -311,7 +312,7 @@ function createPocRelaySocketFactory({ iceAvailable = true } = {}) {
           emitRoomError(
             socket,
             'INVALID_ROOM_ID',
-            'roomId must match ship-[a-f0-9]{4}.',
+            'roomId must match [23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{5}.',
           );
           return socket;
         }
@@ -372,7 +373,7 @@ function createPocRelaySocketFactory({ iceAvailable = true } = {}) {
           emitRoomError(
             socket,
             'INVALID_ROOM_ID',
-            'roomId must match ship-[a-f0-9]{4}.',
+            'roomId must match [23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{5}.',
           );
           return socket;
         }
@@ -604,7 +605,7 @@ describe('FP-G1 Prototype Foundation Acceptance Gate', () => {
     const peerC = createPrototypePeer({ ioFactory, nowIso });
     const peerD = createPrototypePeer({ ioFactory, nowIso });
 
-    // 1. Create room (Peer A) -> canonical ship-[a-f0-9]{4}
+    // 1. Create room (Peer A) -> canonical [23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{5}
     peerA.actions.createRoom();
     await flushMicrotasks();
 
@@ -930,7 +931,7 @@ describe('FP-G1 Prototype Foundation Acceptance Gate', () => {
     // 3. INVALID_ROOM_ID preserves waiting room membership
     expect(
       runValidationScenario(peerA.client, 'invalid-room-id', {
-        targetRoomId: '../ship-dead',
+        targetRoomId: '../K3RPF',
       }).ok,
     ).toBe(true);
     await flushMicrotasks();
@@ -1232,7 +1233,7 @@ describe('FP-G1 Prototype Foundation Acceptance Gate', () => {
 
     // Inject sensitive strings into diagnostic text, ICE failure, and room error payloads
     peerA.controller.sendText(
-      'leak check https://shipri.app/r/ship-1234#key=masterSecret999 authToken=secretJwtToken fileName=secret-budget.pdf sha256=deadbeef1234',
+      'leak check https://shipri.app/r/K26KN#key=masterSecret999 authToken=secretJwtToken fileName=secret-budget.pdf sha256=deadbeef1234',
     );
     peerA.socket.simulateServerEvent('room:error', {
       roomId,
@@ -1281,7 +1282,7 @@ describe('FP-G1 Prototype Foundation Acceptance Gate', () => {
     }
 
     expect(peerA.renderMarkup()).toContain(roomId);
-    expect(peerB.renderMarkup()).toContain('https://shipri.app/r/ship-1234#[REDACTED]');
+    expect(peerB.renderMarkup()).toContain('https://shipri.app/r/K26KN#[REDACTED]');
 
     peerA.dispose();
     peerB.dispose();

@@ -1,3 +1,4 @@
+import { testRoomId } from './helpers/room-id.js';
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -115,7 +116,7 @@ function createAuthRelaySocketFactory() {
       const payload = args[0];
 
       if (event === 'room:create') {
-        const roomId = `ship-${(roomSeq++).toString(16).padStart(4, '0')}`;
+        const roomId = testRoomId(roomSeq++);
         const peerId = `peer-${peerSeq++}`;
         rooms.set(roomId, {
           authVerifier: payload.authVerifier,
@@ -193,9 +194,23 @@ function createAuthRelaySocketFactory() {
 }
 
 describe('Accessible shared room-board UX (ticket [55])', () => {
+  it('normalizes plain and URL room codes without accepting ambiguous characters', () => {
+    expect(parseRoomEntryInput('  k7m9p  ', { origin: 'https://shipri.app' })).toEqual({
+      ok: true,
+      roomId: 'K7M9P',
+      masterKeyBase64Url: null,
+    });
+    expect(parseRoomEntryInput('https://shipri.app/room/k7m9p', { origin: 'https://shipri.app' })).toEqual({
+      ok: true,
+      roomId: 'K7M9P',
+      masterKeyBase64Url: null,
+    });
+    expect(parseRoomEntryInput('KI0OP', { origin: 'https://shipri.app' }).ok).toBe(false);
+  });
+
   it('generates offline ISO/IEC 18004 QR matrices and SVG paths for #key= invite links', () => {
     const sampleUrl =
-      'https://shipri.app/room/ship-a1b2#key=0123456789abcdef0123456789abcdef0123456789a';
+      'https://shipri.app/room/K3AFL#key=0123456789abcdef0123456789abcdef0123456789a';
     const qr = encodeQrMatrix(sampleUrl);
 
     expect(qr.version).toBeGreaterThanOrEqual(4);
@@ -250,11 +265,11 @@ describe('Accessible shared room-board UX (ticket [55])', () => {
     expect(entryMarkup).not.toContain('Receiver Mode');
 
     const shareUrl =
-      'https://shipri.app/room/ship-77aa#key=0123456789abcdef0123456789abcdef0123456789a';
+      'https://shipri.app/room/K2XXC#key=0123456789abcdef0123456789abcdef0123456789a';
     const boardState = createInitialRoomBoardUiState({
       connectionStatus: 'connected',
       peerState: 'connected',
-      roomId: 'ship-77aa',
+      roomId: 'K2XXC',
       peerReady: true,
       remoteSyncState: 'peer_disconnected_grace',
       shareUrl,
@@ -351,12 +366,12 @@ describe('Accessible shared room-board UX (ticket [55])', () => {
   it('connects two peers cleanly via share URL, strips #key=, shares files, and completes download with zero leaked keys or filenames', async () => {
     const sampleKey = generateMasterKey().masterKeyBase64Url;
     const parsedLink = parseRoomEntryInput(
-      `https://shipri.app/room/ship-a1b2#key=${sampleKey}`,
+      `https://shipri.app/room/K3AFL#key=${sampleKey}`,
       { origin: 'https://shipri.app' },
     );
     expect(parsedLink).toEqual({
       ok: true,
-      roomId: 'ship-a1b2',
+      roomId: 'K3AFL',
       masterKeyBase64Url: sampleKey,
     });
 
@@ -415,7 +430,7 @@ describe('Accessible shared room-board UX (ticket [55])', () => {
 
     await controllerA.createRoom();
     await vi.waitFor(() => {
-      expect(controllerA.getState().roomId).toMatch(/^ship-[a-f0-9]{4}$/);
+      expect(controllerA.getState().roomId).toMatch(/^[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{5}$/);
       expect(controllerA.getState().hasShareUrl).toBe(true);
     });
 

@@ -389,7 +389,7 @@ function App({ signalingClient, initialState } = {}) {
               className="room-id-input"
               value={joinRoomId}
               onChange={(event) => setJoinRoomId(event.target.value)}
-              placeholder="ship-xxxx"
+              placeholder="K7M9P"
               aria-label="Room ID to join"
               autoComplete="off"
               spellCheck={false}

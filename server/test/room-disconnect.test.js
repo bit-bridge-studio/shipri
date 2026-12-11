@@ -444,7 +444,7 @@ describe('Socket.IO disconnect room cleanup and peer notifications', () => {
 
     const created = await emitAndWait(peerA, 'room:create', {}, 'room:created');
     const unusedRoomId =
-      created.roomId === 'ship-0000' ? 'ship-0001' : 'ship-0000';
+      created.roomId === 'K2222' ? 'K2223' : 'K2222';
     expect(server.activeRooms.size).toBe(1);
     expect(server.socketRooms.size).toBe(1);
     expect(server.socketRooms.get(peerA.id)).toBe(created.roomId);

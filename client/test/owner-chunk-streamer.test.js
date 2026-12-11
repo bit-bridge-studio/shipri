@@ -19,7 +19,7 @@ import {
 import { createChunkCryptoProcessor } from '../src/workers/chunk-worker-client.js';
 import { createChunkWorkerMessageHandler } from '../src/workers/chunk-crypto.worker.js';
 
-const ROOM_ID = 'ship-7b31';
+const ROOM_ID = 'K2YTK';
 
 function createDeterministicBytes(length, seed = 17) {
   const bytes = new Uint8Array(length);

@@ -52,7 +52,7 @@ function createTurnRelayMockSocketFactory() {
       const payload = args[0];
 
       if (event === 'room:create') {
-        const roomId = 'ship-77aa';
+        const roomId = 'K2XXC';
         const peerId = 'peer-offerer-nat';
         rooms.set(roomId, [{ socket, peerId }]);
         queueMicrotask(() => {
@@ -236,7 +236,7 @@ describe('FP-5 NAT and forced-TURN prototype diagnostics', () => {
       clientB.connect();
       clientA.createRoom();
       await flushMicrotasks();
-      clientB.joinRoom('ship-77aa');
+      clientB.joinRoom('K2XXC');
       await flushMicrotasks();
 
       const pcA = harnessA.getPeerConnection();
@@ -328,7 +328,7 @@ describe('FP-5 NAT and forced-TURN prototype diagnostics', () => {
       React.createElement(App, {
         initialState: createInitialPrototypeState({
           connectionStatus: 'connected',
-          roomId: 'ship-77aa',
+          roomId: 'K2XXC',
           peerState: 'connected',
           negotiationDuty: 'offerer',
           webrtc: createInitialWebRtcState({

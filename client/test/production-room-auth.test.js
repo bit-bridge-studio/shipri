@@ -53,7 +53,7 @@ describe('production room authorization lifecycle (ticket [43])', () => {
       {
         name: 'HKDF',
         hash: 'SHA-256',
-        salt: encoder.encode('shipri:ship-83a1'),
+        salt: encoder.encode('shipri:K32X3'),
         info: encoder.encode('shipri-board-metadata-v1'),
       },
       baseKey,
@@ -74,13 +74,13 @@ describe('production room authorization lifecycle (ticket [43])', () => {
     const masterKey = encodeBase64Url(new Uint8Array(32).fill(0x5a));
     const shareUrl = buildRoomShareUrl({
       origin: 'https://shipri.app',
-      roomId: 'ship-83a1',
+      roomId: 'K32X3',
       masterKeyBase64Url: masterKey,
     });
 
     const parsed = new URL(shareUrl);
     expect(parsed.origin).toBe('https://shipri.app');
-    expect(parsed.pathname).toBe('/room/ship-83a1');
+    expect(parsed.pathname).toBe('/room/K32X3');
     expect(parsed.search).toBe('');
     expect(parsed.hash).toBe(`#key=${masterKey}`);
     expect(parsed.pathname).not.toContain(masterKey);
@@ -91,7 +91,7 @@ describe('production room authorization lifecycle (ticket [43])', () => {
     expect(() =>
       buildRoomShareUrl({
         origin: 'https://shipri.app/extra?token=leak',
-        roomId: 'ship-83a1',
+        roomId: 'K32X3',
         masterKeyBase64Url: masterKey,
       }),
     ).toThrow();
@@ -105,7 +105,7 @@ describe('production room authorization lifecycle (ticket [43])', () => {
     expect(() =>
       buildRoomShareUrl({
         origin: 'https://shipri.app',
-        roomId: 'ship-83a1',
+        roomId: 'K32X3',
         masterKeyBase64Url: encodeBase64Url(new Uint8Array(16)),
       }),
     ).toThrow();
@@ -148,13 +148,13 @@ describe('production room authorization lifecycle (ticket [43])', () => {
       payload: { authVerifier: derived.authVerifier },
     });
     capturedSocket.simulateServerEvent('room:created', {
-      roomId: 'ship-a1b2',
+      roomId: 'K3AFL',
       peerId: 'peer-1',
       negotiationDuty: 'offerer',
     });
     expect(session.getState()).toMatchObject({
       status: 'authorized',
-      roomId: 'ship-a1b2',
+      roomId: 'K3AFL',
       hasActiveCredentials: true,
     });
 
@@ -162,7 +162,7 @@ describe('production room authorization lifecycle (ticket [43])', () => {
     session.leaveAuthorizedRoom();
     expect(emitted[1]).toEqual({
       event: 'room:leave',
-      payload: { roomId: 'ship-a1b2' },
+      payload: { roomId: 'K3AFL' },
     });
     expect(session.getState()).toEqual({
       status: 'idle',
@@ -172,15 +172,15 @@ describe('production room authorization lifecycle (ticket [43])', () => {
     });
 
     // 3. Authorized join attaches { roomId, authToken }
-    await session.joinAuthorizedRoom('ship-c3d4', masterSecret);
+    await session.joinAuthorizedRoom('K3JYN', masterSecret);
     expect(emitted[2]).toEqual({
       event: 'room:join',
-      payload: { roomId: 'ship-c3d4', authToken: derived.authToken },
+      payload: { roomId: 'K3JYN', authToken: derived.authToken },
     });
 
     // 4. Server rejects expired or invalid auth -> clears credentials safely without leaking token
     capturedSocket.simulateServerEvent('room:error', {
-      roomId: 'ship-c3d4',
+      roomId: 'K3JYN',
       code: 'UNAUTHORIZED',
       message: `Invalid token ${derived.authToken}`,
     });
@@ -262,11 +262,11 @@ describe('production room authorization lifecycle (ticket [43])', () => {
 
     // Server assigns roomId -> bind exact pre-generated key without regenerating
     creatorSocket.simulateServerEvent('room:created', {
-      roomId: 'ship-77ef',
+      roomId: 'K2XZH',
       peerId: 'peer-a',
       negotiationDuty: 'offerer',
     });
-    const bound = lifecycleA.bindCreatedRoom('ship-77ef');
+    const bound = lifecycleA.bindCreatedRoom('K2XZH');
     expect(bound.masterKeyBase64Url).toBe(pending.masterKeyBase64Url);
 
     const shareUrl = buildRoomShareUrl({
@@ -289,14 +289,14 @@ describe('production room authorization lifecycle (ticket [43])', () => {
       historyObj: { replaceState: () => { joinerLoc.hash = ''; } },
     });
     const authB = createRoomAuthorizationSession({ signalingClient: joinerClient });
-    const extracted = lifecycleB.resolveForRoom('ship-77ef');
+    const extracted = lifecycleB.resolveForRoom('K2XZH');
     expect(extracted.ok).toBe(true);
-    await authB.joinAuthorizedRoom('ship-77ef', extracted.masterKeyBytes);
+    await authB.joinAuthorizedRoom('K2XZH', extracted.masterKeyBytes);
 
     const joinerToken = joinerEmitted[0].payload.authToken;
     expect(sha256Base64Url(joinerToken)).toBe(creatorVerifier);
     joinerSocket.simulateServerEvent('room:joined', {
-      roomId: 'ship-77ef',
+      roomId: 'K2XZH',
       peerId: 'peer-b',
       negotiationDuty: 'answerer',
     });
@@ -308,24 +308,24 @@ describe('production room authorization lifecycle (ticket [43])', () => {
     });
     expect(authA.getState()).toMatchObject({
       status: 'authorized',
-      roomId: 'ship-77ef',
+      roomId: 'K2XZH',
       hasActiveCredentials: true,
     });
 
     creatorSocket.simulateServerEvent('room:error', {
-      roomId: 'ship-9999',
+      roomId: 'K38ET',
       code: 'UNAUTHORIZED',
       message: 'Cross-room check.',
     });
     expect(authA.getState()).toMatchObject({
       status: 'authorized',
-      roomId: 'ship-77ef',
+      roomId: 'K2XZH',
       hasActiveCredentials: true,
     });
 
     // Active room expiry (ROOM_NOT_FOUND for active room) clears credentials
     creatorSocket.simulateServerEvent('room:error', {
-      roomId: 'ship-77ef',
+      roomId: 'K2XZH',
       code: 'ROOM_NOT_FOUND',
       message: 'Room expired.',
     });

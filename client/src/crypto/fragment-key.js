@@ -4,7 +4,7 @@ export const ROOM_KEY_BYTES = 32;
 export const MEMBER_ID_BYTES = 16;
 export const SESSION_STORAGE_PREFIX = 'shipri:room-session:';
 
-const CANONICAL_ROOM_ID_PATTERN = /^ship-[a-f0-9]{4}$/;
+const CANONICAL_ROOM_ID_PATTERN = /^[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{5}$/;
 const TERMINAL_ROOM_ERROR_CODES = new Set([
   'ROOM_NOT_FOUND',
   'UNAUTHORIZED',

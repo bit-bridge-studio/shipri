@@ -143,8 +143,8 @@ describe('Nearby ephemeral ECDH P-256 + HKDF-SHA256 key agreement (#137)', () =>
   it('derives identical 32-byte master keys matching reference HKDF-SHA256 and varies across roomIds', async () => {
     const creatorPair = await generateNearbyEcdhKeyPair();
     const joinerPair = await generateNearbyEcdhKeyPair();
-    const roomIdA = 'ship-a1b2';
-    const roomIdB = 'ship-c3d4';
+    const roomIdA = 'K3AFL';
+    const roomIdB = 'K3JYN';
 
     const creatorDerived = await deriveNearbyMasterKey({
       privateKey: creatorPair.privateKey,
@@ -228,7 +228,7 @@ describe('Nearby ephemeral ECDH P-256 + HKDF-SHA256 key agreement (#137)', () =>
     expect(creatorSession.hasActiveKeyPair()).toBe(true);
     expect(creatorSession.getPublicKeyJwk()).toEqual(creatorPub);
 
-    const roomId = 'ship-90ef';
+    const roomId = 'K369H';
     const creatorKey = await creatorSession.complete({
       roomId,
       peerPublicKeyJwk: joinerPub,
@@ -263,7 +263,7 @@ describe('Nearby ephemeral ECDH P-256 + HKDF-SHA256 key agreement (#137)', () =>
   it('interoperates end-to-end with chunk encryption worker and fragment key lifecycle', async () => {
     const creatorSession = createNearbyEcdhSession();
     const joinerSession = createNearbyEcdhSession();
-    const roomId = 'ship-4f2c';
+    const roomId = 'K2MTE';
 
     const { publicKeyJwk: creatorPub } = await creatorSession.start();
     const { publicKeyJwk: joinerPub } = await joinerSession.start();
@@ -406,7 +406,7 @@ describe('Nearby ephemeral ECDH P-256 + HKDF-SHA256 key agreement (#137)', () =>
       const pendingDerive = createDeferred();
       hkdfGate.nextDeferred = pendingDerive;
       const completePromise = session.complete({
-        roomId: 'ship-c0de',
+        roomId: 'K3J8Y',
         peerPublicKeyJwk: peerPair.publicKeyJwk,
       });
 
@@ -432,7 +432,7 @@ describe('Nearby ephemeral ECDH P-256 + HKDF-SHA256 key agreement (#137)', () =>
       const pendingDerive = createDeferred();
       hkdfGate.nextDeferred = pendingDerive;
       const completePromise = session.complete({
-        roomId: 'ship-f00d',
+        roomId: 'K3W2F',
         peerPublicKeyJwk: peerPair.publicKeyJwk,
       });
 

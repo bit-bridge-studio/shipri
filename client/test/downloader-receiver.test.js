@@ -24,7 +24,7 @@ import {
 } from '../src/transfer/owner-streamer.js';
 import { createChunkCryptoProcessor } from '../src/workers/chunk-worker-client.js';
 
-const ROOM_ID = 'ship-9e12';
+const ROOM_ID = 'K39JL';
 
 function createDeterministicBytes(length, seed = 41) {
   const bytes = new Uint8Array(length);

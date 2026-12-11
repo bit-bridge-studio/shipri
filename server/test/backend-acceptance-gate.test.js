@@ -123,7 +123,7 @@ describe('BE-7 full backend acceptance gate', () => {
     const createdP = waitForEvent(peerA, 'room:created');
     peerA.emit('room:create', { authVerifier });
     const created = await createdP;
-    expect(created.roomId).toMatch(/^ship-[a-f0-9]{4}$/);
+    expect(created.roomId).toMatch(/^[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{5}$/);
     expect(created.negotiationDuty).toBe('offerer');
 
     // Wrong token -> UNAUTHORIZED
