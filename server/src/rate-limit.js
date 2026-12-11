@@ -185,3 +185,63 @@ export function createRoomCreateRateLimiter({
     clear,
   };
 }
+
+/**
+ * Limits room joins by IP and temporarily blocks repeated missing-room probes.
+ */
+export function createRoomJoinRateLimiter({ maxAttempts, windowMs, now = () => Date.now() }) {
+  const attempts = createRoomCreateRateLimiter({ maxAttempts, windowMs, now });
+  const failedProbes = new Map();
+
+  function consume(clientIp) {
+    const key = normalizeIp(clientIp);
+    const failure = failedProbes.get(key);
+    if (failure && now() < failure.cooldownUntil) {
+      return { allowed: false, remaining: 0, resetAt: failure.cooldownUntil };
+    }
+    return attempts.consume(key);
+  }
+
+  function recordSuccess(clientIp) {
+    failedProbes.delete(normalizeIp(clientIp));
+  }
+
+  function recordNotFound(clientIp) {
+    const key = normalizeIp(clientIp);
+    const timestamp = now();
+    const current = failedProbes.get(key);
+    const count = current && timestamp < current.windowResetAt ? current.count + 1 : 1;
+    failedProbes.set(key, {
+      count,
+      windowResetAt: current && timestamp < current.windowResetAt
+        ? current.windowResetAt
+        : timestamp + windowMs,
+      cooldownUntil: count >= 3 ? timestamp + windowMs : 0,
+    });
+  }
+
+  function purgeExpired() {
+    const timestamp = now();
+    const purgedAttempts = attempts.purgeExpired();
+    for (const [key, failure] of failedProbes) {
+      if (timestamp >= failure.windowResetAt && timestamp >= failure.cooldownUntil) {
+        failedProbes.delete(key);
+      }
+    }
+    return purgedAttempts;
+  }
+
+  function clear() {
+    attempts.clear();
+    failedProbes.clear();
+  }
+
+  return {
+    consume,
+    recordNotFound,
+    recordSuccess,
+    purgeExpired,
+    clear,
+    size: () => new Set([...attempts.buckets.keys(), ...failedProbes.keys()]).size,
+  };
+}
