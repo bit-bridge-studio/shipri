@@ -199,6 +199,7 @@ function loadRoomSession({ roomId, storage }) {
  * explicit wiping on leave, terminal room error, or session reset.
  */
 export function createFragmentKeyLifecycle({
+  memoryOnly = false,
   storage = globalThis.window?.sessionStorage,
   locationObj = globalThis.window?.location,
   historyObj = globalThis.window?.history,
@@ -303,7 +304,7 @@ export function createFragmentKeyLifecycle({
             throw new TypeError('Invalid master key byte length.');
           }
           masterKeyBytes = new Uint8Array(pregenerated.masterKeyBytes);
-          masterKeyBase64Url = encodeBase64Url(masterKeyBytes);
+          masterKeyBase64Url = memoryOnly ? null : encodeBase64Url(masterKeyBytes);
         } else {
           masterKeyBytes = decodeMasterKey(pregenerated.masterKeyBase64Url);
           masterKeyBase64Url = pregenerated.masterKeyBase64Url;
@@ -324,7 +325,7 @@ export function createFragmentKeyLifecycle({
     }
 
     wipeInMemory();
-    saveRoomSession({ roomId, masterKeyBase64Url, memberId, storage });
+    if (!memoryOnly) saveRoomSession({ roomId, masterKeyBase64Url, memberId, storage });
     activeSession = {
       roomId,
       masterKeyBytes,

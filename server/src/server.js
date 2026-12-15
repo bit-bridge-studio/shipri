@@ -47,6 +47,7 @@ function removePeerFromRoom(
 
   if (!roomDeleted && room.ecdhMode) {
     room.creatorPublicKeyJwk = null;
+    room.kemPhase = null;
   }
 
   if (roomDeleted) {
@@ -495,6 +496,30 @@ export function createSignalingServer(options = {}) {
         });
         broadcastNearbyList(previousNearbyGroupId);
       }
+    });
+
+    // Relay a single offer and response, scoped to this membership pair.
+    socket.on('room:kem', (payload) => {
+      const roomId = payload?.roomId;
+      const room = typeof roomId === 'string' && resolveActiveRoom(roomId);
+      const index = room?.peers?.findIndex(peer => peer.socketId === socket.id);
+      if (!room?.ecdhMode || room.peers.length !== 2 || index < 0) {
+        emitRoomError(socket, createRoomError('UNAUTHORIZED', 'Invalid handshake membership.'));
+        return;
+      }
+      const canonical = (value, length) => typeof value === 'string' &&
+        value.length === Math.ceil(length * 4 / 3) &&
+        Buffer.from(value, 'base64url').toString('base64url') === value;
+      const valid = index === 0
+        ? !room.kemPhase && Object.keys(payload).length === 3 && canonical(payload.mlKemPublicKey, 1184)
+        : room.kemPhase === 'offered' && Object.keys(payload).length === 4 &&
+          canonical(payload.mlKemCipherText, 1088) && canonical(payload.proof, 32);
+      if (!valid || payload.scheme !== 'hybrid-p256-mlkem768') {
+        emitRoomError(socket, createRoomError('INVALID_PAYLOAD', 'Invalid room:kem payload.', roomId));
+        return;
+      }
+      room.kemPhase = index === 0 ? 'offered' : 'answered';
+      io.to(room.peers[1 - index].socketId).emit('room:kem', payload);
     });
 
     socket.on('room:rekey', (payload) => {

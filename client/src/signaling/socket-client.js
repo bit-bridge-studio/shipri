@@ -12,6 +12,7 @@ const POC_SERVER_EVENTS = Object.freeze([
   'room:created',
   'room:joined',
   'peer:joined',
+  'room:kem',
   'peer:left',
   'signal:receive',
   'ice:credentials',
@@ -375,6 +376,9 @@ function buildNormalizedPayloadDetails(safeEvent, payload) {
         meta: { negotiationDuty: duty },
       };
     }
+
+    case 'room:kem':
+      return { roomId, summary: 'Hybrid room key exchange' };
 
     case 'peer:joined':
       return {
