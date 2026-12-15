@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { encryptBinaryChunkFrame, decryptBinaryChunkFrame } from '../src/crypto/binary-framing.js';
 import { generateFileId } from '../src/crypto/board-metadata.js';
 import {
+  encryptControlMessage,
   formatTransferDirection,
   generateTransferId,
 } from '../src/crypto/control-codec.js';
@@ -67,11 +68,12 @@ function linkReliableChannels(chA, chB) {
   };
 }
 
-async function relayKem(creator, joiner) {
+async function relayKem(creator, joiner, beforeReply) {
   for (const [from, to] of [[creator, joiner], [joiner, creator]]) {
     const findMessage = () => from.emittedEvents.find(entry => entry.event === 'room:kem' && !entry.delivered);
     await expect.poll(findMessage).toBeDefined();
     const message = findMessage();
+    if (from === joiner) await beforeReply?.();
     message.delivered = true;
     to.simulateServerEvent('room:kem', message.args[0]);
     await flushAll();
@@ -229,11 +231,35 @@ describe('production equal-peer WebRTC connection (ticket [48])', () => {
     client.dispose();
   });
 
+  it.each(['leaveRoom', 'dispose'])('cancels rekey silently on %s', async (action) => {
+    const ioFactory = createMockSocketFactory();
+    const client = createSignalingClient({ url: 'https://shipri.app', ioFactory });
+    const errors = [];
+    const conn = createProductionRoomConnection({
+      signalingClient: client, peerConnectionFactory: createMockPeerConnectionFactory(),
+      locationObj: { origin: 'https://shipri.app', pathname: '/', hash: '' },
+      onError: error => errors.push(error),
+    });
+    client.connect();
+    await conn.createRoom();
+    const socket = ioFactory.lastSocket;
+    socket.simulateServerEvent('room:created', { roomId: 'K7M9P', peerId: 'peer-a', negotiationDuty: 'offerer' });
+    socket.simulateServerEvent('peer:left', { roomId: 'K7M9P', peerId: 'peer-b', reason: 'leave' });
+    conn[action]();
+    await flushAll();
+    expect(errors.some(error => error.code === 'INVALID_KEY')).toBe(false);
+    expect(socket.emittedEvents.some(entry => entry.event === 'room:rekey')).toBe(false);
+    conn.dispose();
+    client.dispose();
+  });
+
   it('derives a shared key from public JWKs for a clean code link and rekeys after peer loss', async () => {
     const ioFactory = createMockSocketFactory();
     const clientA = createSignalingClient({ url: 'https://shipri.app', ioFactory });
     const clientB = createSignalingClient({ url: 'https://shipri.app', ioFactory });
+    const received = [];
     const connA = createProductionRoomConnection({
+      onControlMessage: message => received.push(message.type),
       signalingClient: clientA,
       peerConnectionFactory: createMockPeerConnectionFactory(),
       storage: createMemoryStorage(),
@@ -259,7 +285,23 @@ describe('production equal-peer WebRTC connection (ticket [48])', () => {
     const joinerPublicKeyJwk = socketB.emittedEvents.find((entry) => entry.event === 'room:join').args[0].joinerPublicKeyJwk;
     socketB.simulateServerEvent('room:joined', { roomId: 'K7M9P', peerId: 'peer-b', negotiationDuty: 'answerer', creatorPublicKeyJwk });
     socketA.simulateServerEvent('peer:joined', { roomId: 'K7M9P', peerId: 'peer-b', joinerPublicKeyJwk });
-    await relayKem(socketA, socketB);
+    socketA.simulateServerEvent('ice:credentials', {
+      roomId: 'K7M9P', iceServers: [{ urls: ['stun:stun.shipri.test:3478'] }],
+    });
+    await relayKem(socketA, socketB, async () => {
+      const channel = connA.getPeerManager().getChannel(PRODUCTION_CONTROL_CHANNEL_LABEL);
+      const memberId = connB.getState().memberId;
+      for (const message of [
+        { type: 'PEER_HELLO', payload: { memberId, protocolVersion: 1 } },
+        { type: 'BOARD_SYNC', payload: { files: [] } },
+      ]) {
+        const envelope = await encryptControlMessage({
+          masterKeyBytes: connB.getMasterKeyBytes(), roomId: 'K7M9P', senderMemberId: memberId, message,
+        });
+        channel.simulateMessage(JSON.stringify(envelope));
+      }
+    });
+    await expect.poll(() => received).toEqual(['PEER_HELLO', 'BOARD_SYNC']);
     await expect.poll(() => connA.getMasterKeyBytes()).toEqual(connB.getMasterKeyBytes());
     expect(connA.getMasterKeyBytes()).toHaveLength(32);
     const fileId = generateFileId();
@@ -393,8 +435,8 @@ describe('production equal-peer WebRTC connection (ticket [48])', () => {
     await flushAll();
 
     // Mutual PEER_HELLO completes, making peerReady true on both sides
-    expect(connA.getState().peerReady).toBe(true);
-    expect(connB.getState().peerReady).toBe(true);
+    await expect.poll(() => connA.getState().peerReady).toBe(true);
+    await expect.poll(() => connB.getState().peerReady).toBe(true);
     expect(connA.getState().remoteMemberId).toBe(connB.getState().memberId);
     expect(connB.getState().remoteMemberId).toBe(connA.getState().memberId);
     expect(connA.getState().selectedPath).toEqual({ mode: 'relay', relayed: true });

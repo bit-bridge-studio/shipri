@@ -93,7 +93,7 @@ export function createProductionRoomConnection(options = {}) {
       failHandshake();
       return;
     }
-    pendingPeer = { roomId, ecdhPublicKeyJwk, creator };
+    pendingPeer = { roomId, ecdhPublicKeyJwk, creator, earlyControls: [] };
     handshakeTimer = setTimeout(failHandshake, 15000);
     if (creator) {
       const { scheme, mlKemPublicKey } = handshake.getBundle();
@@ -112,7 +112,8 @@ export function createProductionRoomConnection(options = {}) {
       }, proof);
       if (disposed || peer !== pendingPeer) return;
       const bound = keyLifecycle.createForRoom(roomId, { masterKeyBytes: result.masterKeyBytes });
-      resetHandshake();
+      clearTimeout(handshakeTimer);
+      handshake.clear();
       if (!bound.ok) return failHandshake();
       if (!peer.creator) {
         signalingClient.emitRaw('room:kem', {
@@ -120,7 +121,12 @@ export function createProductionRoomConnection(options = {}) {
         });
       }
       sendHelloIfReady();
-      if (peer.earlyHello) void handleInboundControlData(peer.earlyHello);
+      // Keep queueing during decryption so live messages cannot overtake the backlog.
+      while (peer.earlyControls.length) {
+        await handleInboundControlData(peer.earlyControls.shift());
+        if (pendingPeer !== peer) return;
+      }
+      pendingPeer = null;
       emitState();
     } catch {
       if (peer === pendingPeer && !disposed) failHandshake();
@@ -361,8 +367,12 @@ export function createProductionRoomConnection(options = {}) {
       }
       if (label === PRODUCTION_CONTROL_CHANNEL_LABEL) {
         // WebRTC can open before the creator has verified the KEM reply.
-        if (pendingPeer && typeof data === 'string' && data.length <= 4096) {
-          pendingPeer.earlyHello ??= data;
+        if (pendingPeer) {
+          if (typeof data !== 'string' || data.length > 65536 || pendingPeer.earlyControls.length >= 8) {
+            failHandshake();
+            return;
+          }
+          pendingPeer.earlyControls.push(data);
           return;
         }
         void handleInboundControlData(data);
@@ -438,7 +448,11 @@ export function createProductionRoomConnection(options = {}) {
             if (!disposed && authSession.getState().roomId === roomId) {
               signalingClient.emitRaw('room:rekey', { roomId, creatorPublicKeyJwk: publicKeyJwk });
             }
-          }).catch(() => forwardError({ code: 'INVALID_KEY', message: 'Room rekey failed.' }));
+          }).catch(() => {
+            if (!disposed && authSession.getState().roomId === roomId) {
+              forwardError({ code: 'INVALID_KEY', message: 'Room rekey failed.' });
+            }
+          });
         }
       }
       emitState();
