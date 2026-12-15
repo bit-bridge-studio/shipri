@@ -1,4 +1,4 @@
-import { randomBytes, webcrypto } from 'node:crypto';
+import { webcrypto } from 'node:crypto';
 import { afterEach, describe, expect, test } from 'vitest';
 import { createSafeLogger } from '../src/logger.js';
 import {
@@ -6,7 +6,6 @@ import {
   normalizeNetworkPrefix,
   sanitizePublicKeyJwk,
 } from '../src/nearby.js';
-import { deriveRoomAuthFromMasterSecret } from '../src/room-auth.js';
 import {
   closeSocketClients,
   createSocketClient,
@@ -218,9 +217,9 @@ describe('Nearby local-network room discovery signaling (#136)', () => {
       clients.add(c);
     }
 
-    const auth = deriveRoomAuthFromMasterSecret(randomBytes(32));
+    const creatorJwk = await generateTestEcdhPublicJwk();
     const createdPromise = waitForEvent(creator, 'room:created');
-    creator.emit('room:create', { authVerifier: auth.authVerifier });
+    creator.emit('room:create', { creatorPublicKeyJwk: creatorJwk });
     const { roomId } = await createdPromise;
 
     // Default hidden on nearby:list
@@ -228,7 +227,6 @@ describe('Nearby local-network room discovery signaling (#136)', () => {
     sameRouterPeer.emit('nearby:list');
     expect(await initialListPromise).toEqual({ rooms: [] });
 
-    const creatorJwk = await generateTestEcdhPublicJwk();
     const visibilityAckPromise = waitForEvent(creator, 'nearby:visibility');
     const sameGroupBroadcastPromise = waitForMatchingEvent(
       sameRouterPeer,
@@ -269,9 +267,9 @@ describe('Nearby local-network room discovery signaling (#136)', () => {
     expect(await otherListPromise).toEqual({ rooms: [] });
 
     // IPv6 /64 matching works across different host suffixes in same /64 and isolates different /64
-    const v6Auth = deriveRoomAuthFromMasterSecret(randomBytes(32));
+
     const v6CreatedPromise = waitForEvent(ipv6Creator, 'room:created');
-    ipv6Creator.emit('room:create', { authVerifier: v6Auth.authVerifier });
+    ipv6Creator.emit('room:create', { creatorPublicKeyJwk: makeFakeP256Jwk(0x33) });
     const { roomId: v6RoomId } = await v6CreatedPromise;
 
     const v6Jwk = makeFakeP256Jwk(0x33);
@@ -309,6 +307,10 @@ describe('Nearby local-network room discovery signaling (#136)', () => {
     });
     expect(await hideBroadcastPromise).toEqual({ rooms: [] });
 
+    const joined = waitForEvent(sameRouterPeer, 'room:joined');
+    sameRouterPeer.emit('room:join', { roomId, joinerPublicKeyJwk: makeFakeP256Jwk(0x52) });
+    expect((await joined).creatorPublicKeyJwk).toEqual(sanitizePublicKeyJwk(creatorJwk));
+
     // Safe operational logger must never emit client IPs, groupId, or JWK material
     const logText = logs.join('\n');
     expect(logText).not.toContain('203.0.113.10');
@@ -335,9 +337,8 @@ describe('Nearby local-network room discovery signaling (#136)', () => {
     clients.add(peer1);
     clients.add(peer2);
 
-    const auth = deriveRoomAuthFromMasterSecret(randomBytes(32));
     const createdPromise = waitForEvent(peer1, 'room:created');
-    peer1.emit('room:create', { authVerifier: auth.authVerifier });
+    peer1.emit('room:create', { creatorPublicKeyJwk: makeFakeP256Jwk(0x41) });
     const { roomId } = await createdPromise;
 
     const listBroadcastPromise = waitForMatchingEvent(
@@ -381,12 +382,11 @@ describe('Nearby local-network room discovery signaling (#136)', () => {
     clients.add(thirdSameNetworkPeer);
     clients.add(outsiderPeer);
 
-    const auth = deriveRoomAuthFromMasterSecret(randomBytes(32));
+    const creatorJwk = await generateTestEcdhPublicJwk();
     const createdPromise = waitForEvent(creator, 'room:created');
-    creator.emit('room:create', { authVerifier: auth.authVerifier });
+    creator.emit('room:create', { creatorPublicKeyJwk: creatorJwk });
     const { roomId } = await createdPromise;
 
-    const creatorJwk = await generateTestEcdhPublicJwk();
     const joinerJwk = await generateTestEcdhPublicJwk();
 
     const visiblePromise = waitForMatchingEvent(
@@ -481,6 +481,10 @@ describe('Nearby local-network room discovery signaling (#136)', () => {
       code: 'ROOM_FULL',
     });
 
+    const fullByCode = waitForEvent(thirdSameNetworkPeer, 'room:error');
+    thirdSameNetworkPeer.emit('room:join', { roomId, joinerPublicKeyJwk: makeFakeP256Jwk(0x55) });
+    expect(await fullByCode).toMatchObject({ code: 'ROOM_FULL' });
+
     const fullVisibilityError = waitForEvent(creator, 'room:error');
     creator.emit('nearby:visibility', {
       roomId,
@@ -528,8 +532,7 @@ describe('Nearby local-network room discovery signaling (#136)', () => {
     clients.add(linkJoiner);
 
     // 1. Creator leaves -> broadcast removal
-    const auth1 = deriveRoomAuthFromMasterSecret(randomBytes(32));
-    c1.emit('room:create', { authVerifier: auth1.authVerifier });
+    c1.emit('room:create', { creatorPublicKeyJwk: makeFakeP256Jwk(0x61) });
     const { roomId: r1 } = await waitForEvent(c1, 'room:created');
     const waitShow1 = waitForMatchingEvent(
       observer,
@@ -552,8 +555,7 @@ describe('Nearby local-network room discovery signaling (#136)', () => {
     await waitHide1;
 
     // 2. Creator disconnects -> broadcast removal
-    const auth2 = deriveRoomAuthFromMasterSecret(randomBytes(32));
-    c2.emit('room:create', { authVerifier: auth2.authVerifier });
+    c2.emit('room:create', { creatorPublicKeyJwk: makeFakeP256Jwk(0x62) });
     const { roomId: r2 } = await waitForEvent(c2, 'room:created');
     const waitShow2 = waitForMatchingEvent(
       observer,
@@ -576,8 +578,7 @@ describe('Nearby local-network room discovery signaling (#136)', () => {
     await waitHide2;
 
     // 3. Regular room:join hides discoverable room automatically
-    const auth3 = deriveRoomAuthFromMasterSecret(randomBytes(32));
-    c3.emit('room:create', { authVerifier: auth3.authVerifier });
+    c3.emit('room:create', { creatorPublicKeyJwk: makeFakeP256Jwk(0x63) });
     const { roomId: r3 } = await waitForEvent(c3, 'room:created');
     const waitShow3 = waitForMatchingEvent(
       observer,
@@ -599,15 +600,16 @@ describe('Nearby local-network room discovery signaling (#136)', () => {
     const c3VisOff = waitForEvent(c3, 'nearby:visibility');
     linkJoiner.emit('room:join', {
       roomId: r3,
-      authToken: auth3.authToken,
+      joinerPublicKeyJwk: makeFakeP256Jwk(0x65),
     });
-    await waitForEvent(linkJoiner, 'room:joined');
+    expect(await waitForEvent(linkJoiner, 'room:joined')).toMatchObject({
+      creatorPublicKeyJwk: makeFakeP256Jwk(0x63),
+    });
     expect(await c3VisOff).toEqual({ roomId: r3, discoverable: false });
     await waitHide3;
 
     // 4. TTL expiry sweeps and removes room from nearby list
-    const auth4 = deriveRoomAuthFromMasterSecret(randomBytes(32));
-    c1.emit('room:create', { authVerifier: auth4.authVerifier });
+    c1.emit('room:create', { creatorPublicKeyJwk: makeFakeP256Jwk(0x64) });
     const { roomId: r4 } = await waitForEvent(c1, 'room:created');
     const waitShow4 = waitForMatchingEvent(
       observer,
@@ -672,9 +674,8 @@ describe('Nearby local-network room discovery signaling (#136)', () => {
     }
 
     const createRoomFor = async (socket) => {
-      const auth = deriveRoomAuthFromMasterSecret(randomBytes(32));
       const p = waitForEvent(socket, 'room:created');
-      socket.emit('room:create', { authVerifier: auth.authVerifier });
+      socket.emit('room:create', { creatorPublicKeyJwk: makeFakeP256Jwk(0x71) });
       return (await p).roomId;
     };
 

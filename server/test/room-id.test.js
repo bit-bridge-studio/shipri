@@ -18,8 +18,8 @@ import {
 const clients = new Set();
 const servers = new Set();
 
-async function startIsolatedServer() {
-  const server = createSignalingServer();
+async function startIsolatedServer(options) {
+  const server = createSignalingServer(options);
   servers.add(server);
 
   await new Promise((resolve, reject) => {
@@ -134,6 +134,36 @@ describe('payload validation', () => {
     expect(validateRoomJoinPayload({ roomId: 'K7M9P', joinerPublicKeyJwk: publicKeyJwk }).ok).toBe(true);
     expect(validateRoomRekeyPayload({ roomId: 'K7M9P', creatorPublicKeyJwk: publicKeyJwk }).ok).toBe(true);
     expect(validateRoomCreatePayload({ creatorPublicKeyJwk: { ...publicKeyJwk, d: 'secret' } }).ok).toBe(false);
+  });
+
+  test('rejects legacy Nearby and validates KEM before membership', async () => {
+    const server = await startIsolatedServer();
+    const creator = await createSocketClient(server.baseUrl);
+    const peer = await createSocketClient(server.baseUrl);
+    clients.add(creator);
+    clients.add(peer);
+    const { roomId } = await emitAndWait(creator, 'room:create', {}, 'room:created');
+    const error = (socket, event, payload) => emitAndWait(socket, event, payload, 'room:error');
+    expect((await error(creator, 'nearby:visibility', { roomId, discoverable: true, creatorPublicKeyJwk: publicKeyJwk })).code).toBe('UNAUTHORIZED');
+    expect((await error(peer, 'nearby:join', { roomId, joinerPublicKeyJwk: publicKeyJwk })).code).toBe('UNAUTHORIZED');
+    expect((await error(peer, 'room:kem', [])).code).toBe('INVALID_PAYLOAD');
+    expect((await error(peer, 'room:kem', { roomId: 'bad' })).code).toBe('INVALID_ROOM_ID');
+  });
+
+  test('limits KEM and rekey events per socket and resets the window', async () => {
+    let time = 1000;
+    const server = await startIsolatedServer({ roomJoinRateLimitMax: 2, now: () => time });
+    const socket = await createSocketClient(server.baseUrl);
+    clients.add(socket);
+    const { roomId } = await emitAndWait(socket, 'room:create', { creatorPublicKeyJwk: publicKeyJwk }, 'room:created');
+    const update = { roomId, creatorPublicKeyJwk: publicKeyJwk };
+    await emitAndWait(socket, 'room:rekey', update, 'room:rekeyed');
+    await emitAndWait(socket, 'room:rekey', update, 'room:rekeyed');
+    for (const event of ['room:rekey', 'room:kem']) {
+      expect((await emitAndWait(socket, event, update, 'room:error')).code).toBe('RATE_LIMITED');
+    }
+    time += 60001;
+    await emitAndWait(socket, 'room:rekey', update, 'room:rekeyed');
   });
 
   test('relays ECDH public keys for code joins and accepts creator rekey after peer leaves', async () => {

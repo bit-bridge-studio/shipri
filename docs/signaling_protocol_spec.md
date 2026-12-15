@@ -13,6 +13,8 @@ type KemOffer = { roomId: string; scheme: "hybrid-p256-mlkem768"; mlKemPublicKey
 type KemReply = { roomId: string; scheme: "hybrid-p256-mlkem768"; mlKemCipherText: string; proof: string }; // 1088 + 32 bytes
 ```
 
+Only hybrid rooms support Nearby visibility and joining. Hiding a room does not discard its handshake key. A full room returns `ROOM_FULL` before the key-refresh check. Valid KEM messages refresh room activity. Each socket has a separate budget shared by `room:kem` and `room:rekey`, using the room join attempt and window settings. Excess attempts return `RATE_LIMITED`. While verifying the handshake the client buffers up to eight encrypted control messages (65,536 characters each), processes them in order, and aborts on overflow.
+
 The waiting peer sends the offer and checks the joiner's confirmation. Invalid exchanges or a 15-second timeout terminate the handshake without a classical fallback. Membership changes reset the exchange.
 
 After either peer leaves, the server clears the old creator public key and rejects replacement joins with `SERVER_BUSY` until the waiting creator sends `room:rekey { roomId, creatorPublicKeyJwk }`. Only that room's sole creator socket may rekey; the server replies `room:rekeyed { roomId }`. `signal:forward` and `ice:get` retain their membership checks. Legacy `authVerifier`/`authToken` payloads described below remain for compatibility with existing clients, while the current browser flow uses hybrid key agreement and clean `/room/<CODE>` links.

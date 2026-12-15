@@ -17,6 +17,7 @@ import {
   createRoomError,
   generatePeerId,
   validateIceGetPayload,
+  validateKemEnvelope,
   validateNearbyJoinPayload,
   validateNearbyListPayload,
   validateNearbyVisibilityPayload,
@@ -425,11 +426,6 @@ export function createSignalingServer(options = {}) {
         return;
       }
 
-      if (room.ecdhMode && !room.creatorPublicKeyJwk) {
-        emitRoomError(socket, createRoomError('SERVER_BUSY', 'Room key is being refreshed.', roomId));
-        return;
-      }
-
       if (room.ecdhMode !== Boolean(joinerPublicKeyJwk)) {
         emitRoomError(socket, createRoomError('INVALID_PAYLOAD', 'Invalid room:join payload.', roomId));
         return;
@@ -462,6 +458,12 @@ export function createSignalingServer(options = {}) {
         return;
       }
 
+      if (room.ecdhMode && !room.creatorPublicKeyJwk) {
+        emitRoomError(socket, createRoomError('SERVER_BUSY', 'Room key is being refreshed.', roomId));
+        return;
+      }
+
+      const creatorPublicKeyJwk = room.creatorPublicKeyJwk ? { ...room.creatorPublicKeyJwk } : null;
       const existingPeer = room.peers[0];
       const peerId = generatePeerId();
       const previousNearbyGroupId = room.discoverable
@@ -480,7 +482,7 @@ export function createSignalingServer(options = {}) {
         roomId,
         peerId,
         negotiationDuty: 'answerer',
-        ...(room.creatorPublicKeyJwk ? { creatorPublicKeyJwk: { ...room.creatorPublicKeyJwk } } : {}),
+        ...(creatorPublicKeyJwk ? { creatorPublicKeyJwk } : {}),
       });
 
       io.to(existingPeer.socketId).emit('peer:joined', {
@@ -498,10 +500,28 @@ export function createSignalingServer(options = {}) {
       }
     });
 
+    // Socket-local budget shared by both key-exchange events.
+    const keyLimit = createRoomCreateRateLimiter({
+      maxAttempts: config.roomJoinRateLimitMax,
+      windowMs: config.roomJoinRateLimitWindowMs,
+      now,
+    });
+    function allowKeyEvent() {
+      if (keyLimit.consume(socketClientIp).allowed) return true;
+      emitRoomError(socket, createRoomError('RATE_LIMITED', 'Too many room key events.'));
+      return false;
+    }
+
     // Relay a single offer and response, scoped to this membership pair.
     socket.on('room:kem', (payload) => {
-      const roomId = payload?.roomId;
-      const room = typeof roomId === 'string' && resolveActiveRoom(roomId);
+      if (!allowKeyEvent()) return;
+      const validation = validateKemEnvelope(payload);
+      if (!validation.ok) {
+        emitRoomError(socket, validation.error);
+        return;
+      }
+      const { roomId } = validation;
+      const room = resolveActiveRoom(roomId);
       const index = room?.peers?.findIndex(peer => peer.socketId === socket.id);
       if (!room?.ecdhMode || room.peers.length !== 2 || index < 0) {
         emitRoomError(socket, createRoomError('UNAUTHORIZED', 'Invalid handshake membership.'));
@@ -518,11 +538,13 @@ export function createSignalingServer(options = {}) {
         emitRoomError(socket, createRoomError('INVALID_PAYLOAD', 'Invalid room:kem payload.', roomId));
         return;
       }
+      roomStore.touchRoom(room);
       room.kemPhase = index === 0 ? 'offered' : 'answered';
       io.to(room.peers[1 - index].socketId).emit('room:kem', payload);
     });
 
     socket.on('room:rekey', (payload) => {
+      if (!allowKeyEvent()) return;
       const validation = validateRoomRekeyPayload(payload);
       if (!validation.ok) {
         emitRoomError(socket, validation.error);
@@ -583,6 +605,10 @@ export function createSignalingServer(options = {}) {
         return;
       }
 
+      if (!room.ecdhMode) {
+        emitRoomError(socket, createRoomError('UNAUTHORIZED', 'Nearby requires a hybrid room.', roomId));
+        return;
+      }
       const isCreatorMember =
         socketRooms.get(socket.id) === roomId &&
         room.peers[0]?.socketId === socket.id;
@@ -711,6 +737,10 @@ export function createSignalingServer(options = {}) {
         return;
       }
 
+      if (!room.ecdhMode) {
+        emitRoomError(socket, createRoomError('UNAUTHORIZED', 'Nearby requires a hybrid room.', roomId));
+        return;
+      }
       const matchesActiveGroup =
         room.discoverable &&
         Boolean(socketNearbyGroupId) &&

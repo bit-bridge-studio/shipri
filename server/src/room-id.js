@@ -212,6 +212,19 @@ export function validateRoomJoinPayload(
   };
 }
 
+export function validateKemEnvelope(payload) {
+  const envelope = validatePayloadEnvelope(
+    payload,
+    ['roomId', 'scheme', 'mlKemPublicKey', 'mlKemCipherText', 'proof'],
+    'Invalid room:kem payload.',
+  );
+  if (!envelope.ok) return envelope;
+  if (!isValidRoomId(payload.roomId)) {
+    return { ok: false, error: createRoomError('INVALID_ROOM_ID', 'Invalid room ID format.') };
+  }
+  return { ok: true, roomId: payload.roomId };
+}
+
 /** Validates a waiting creator's fresh ephemeral public key. */
 export function validateRoomRekeyPayload(payload) {
   const envelope = validatePayloadEnvelope(
