@@ -147,6 +147,17 @@ describe('payload validation', () => {
     const joined = await emitAndWait(joiner, 'room:join', { roomId: created.roomId, joinerPublicKeyJwk: publicKeyJwk }, 'room:joined');
     expect(joined.creatorPublicKeyJwk).toEqual(publicKeyJwk);
     expect((await peerJoinedPromise).joinerPublicKeyJwk).toEqual(publicKeyJwk);
+    const offer = { roomId: created.roomId, scheme: 'hybrid-p256-mlkem768', mlKemPublicKey: Buffer.alloc(1184).toString('base64url') };
+    const reply = { roomId: created.roomId, scheme: offer.scheme, mlKemCipherText: Buffer.alloc(1088).toString('base64url'), proof: Buffer.alloc(32).toString('base64url') };
+    expect((await emitAndWait(joiner, 'room:kem', offer, 'room:error')).code).toBe('INVALID_PAYLOAD');
+    expect((await emitAndWait(creator, 'room:kem', { ...offer, mlKemPublicKey: 'AA' }, 'room:error')).code).toBe('INVALID_PAYLOAD');
+    const forwarded = new Promise(resolve => joiner.once('room:kem', resolve));
+    creator.emit('room:kem', offer);
+    expect(await forwarded).toEqual(offer);
+    const confirmed = new Promise(resolve => creator.once('room:kem', resolve));
+    joiner.emit('room:kem', reply);
+    expect(await confirmed).toEqual(reply);
+    expect((await emitAndWait(joiner, 'room:kem', reply, 'room:error')).code).toBe('INVALID_PAYLOAD');
     const forbidden = await emitAndWait(joiner, 'room:rekey', { roomId: created.roomId, creatorPublicKeyJwk: publicKeyJwk }, 'room:error');
     expect(forbidden.code).toBe('UNAUTHORIZED');
     const peerLeftPromise = new Promise((resolve) => creator.once('peer:left', resolve));

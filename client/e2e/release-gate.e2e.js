@@ -382,7 +382,9 @@ test.describe('Final frontend release gate against compiled production bundle (t
       expect(telemetryA.peakWorkerInFlightBytes).toBeLessThanOrEqual(4 * 1024 * 1024);
       expect(telemetryB.peakWorkerInFlightBytes).toBeGreaterThan(0);
       expect(telemetryB.peakWorkerInFlightBytes).toBeLessThanOrEqual(4 * 1024 * 1024);
-      expect(telemetryA.peakChannelBufferedBytes).toBeLessThanOrEqual(16 * 1024 * 1024);
+      // The sender checks the 4 MiB watermark before enqueueing one encrypted frame.
+      const maxFrameBytes = 65536 + 52 + 16;
+      expect(telemetryA.peakChannelBufferedBytes).toBeLessThanOrEqual(4 * 1024 * 1024 + maxFrameBytes);
 
       const elapsedSeconds = Math.max(0.001, (endMs - startMs) / 1000);
       const throughputMBps = 64 / elapsedSeconds;
@@ -393,8 +395,10 @@ test.describe('Final frontend release gate against compiled production bundle (t
       expect(heapDeltaA).toBeLessThan(32 * 1024 * 1024);
       expect(heapDeltaB).toBeLessThan(32 * 1024 * 1024);
 
-      // Leaving room wipes sessionStorage room keys immediately
-      expect(await peerB.page.evaluate(() => sessionStorage.length)).toBeGreaterThan(0);
+      // Keyless rooms must never persist the derived key, even during a transfer.
+      for (const peer of [peerA, peerB]) {
+        expect(await peer.page.evaluate(() => sessionStorage.length)).toBe(0);
+      }
       await peerB.page.getByRole('button', { name: 'Leave Room' }).click();
       const remainingRoomKeys = await peerB.page.evaluate(
         (id) => Object.keys(sessionStorage).filter((k) => k.includes(id)),

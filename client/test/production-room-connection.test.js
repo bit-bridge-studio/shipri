@@ -67,6 +67,17 @@ function linkReliableChannels(chA, chB) {
   };
 }
 
+async function relayKem(creator, joiner) {
+  for (const [from, to] of [[creator, joiner], [joiner, creator]]) {
+    const findMessage = () => from.emittedEvents.find(entry => entry.event === 'room:kem' && !entry.delivered);
+    await expect.poll(findMessage).toBeDefined();
+    const message = findMessage();
+    message.delivered = true;
+    to.simulateServerEvent('room:kem', message.args[0]);
+    await flushAll();
+  }
+}
+
 async function flushAll(rounds = 32) {
   for (let i = 0; i < rounds; i += 1) {
     await Promise.resolve();
@@ -248,8 +259,8 @@ describe('production equal-peer WebRTC connection (ticket [48])', () => {
     const joinerPublicKeyJwk = socketB.emittedEvents.find((entry) => entry.event === 'room:join').args[0].joinerPublicKeyJwk;
     socketB.simulateServerEvent('room:joined', { roomId: 'K7M9P', peerId: 'peer-b', negotiationDuty: 'answerer', creatorPublicKeyJwk });
     socketA.simulateServerEvent('peer:joined', { roomId: 'K7M9P', peerId: 'peer-b', joinerPublicKeyJwk });
-    await flushAll();
-    expect(connA.getMasterKeyBytes()).toEqual(connB.getMasterKeyBytes());
+    await relayKem(socketA, socketB);
+    await expect.poll(() => connA.getMasterKeyBytes()).toEqual(connB.getMasterKeyBytes());
     expect(connA.getMasterKeyBytes()).toHaveLength(32);
     const fileId = generateFileId();
     const transferId = generateTransferId();
@@ -288,8 +299,8 @@ describe('production equal-peer WebRTC connection (ticket [48])', () => {
     const replacementJwk = socketC.emittedEvents.find((entry) => entry.event === 'room:join').args[0].joinerPublicKeyJwk;
     socketC.simulateServerEvent('room:joined', { roomId: 'K7M9P', peerId: 'peer-c', negotiationDuty: 'answerer', creatorPublicKeyJwk: rekeyPayload.creatorPublicKeyJwk });
     socketA.simulateServerEvent('peer:joined', { roomId: 'K7M9P', peerId: 'peer-c', joinerPublicKeyJwk: replacementJwk });
-    await flushAll();
-    expect(connA.getMasterKeyBytes()).toEqual(connC.getMasterKeyBytes());
+    await relayKem(socketA, socketC);
+    await expect.poll(() => connA.getMasterKeyBytes()).toEqual(connC.getMasterKeyBytes());
     expect(connA.getMasterKeyBytes()).not.toEqual(oldKey);
     connC.dispose();
     clientC.dispose();

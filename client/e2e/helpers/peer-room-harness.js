@@ -20,6 +20,7 @@ const ALLOWED_SIGNALING_INBOUND = new Set([
   'room:join',
   'room:leave',
   'room:rekey',
+  'room:kem',
   'ice:get',
   'signal:forward',
 ]);
@@ -104,6 +105,9 @@ function attachBackendAudit(signalingServer) {
   function assertZeroLeakage({
     forbiddenStrings = [],
     forbiddenEventNames = [
+      'mlKemSecretKey',
+      'masterKeyBytes',
+      'masterKeyBase64Url',
       'PEER_HELLO',
       'BOARD_SYNC',
       'FILE_ADVERTISE',
