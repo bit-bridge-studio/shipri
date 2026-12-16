@@ -83,6 +83,7 @@ export default function RoomBoardApp({ controller, initialState } = {}) {
   const qrToggleRef = useRef(null);
   const [joinInput, setJoinInput] = useState('');
   const [dragOver, setDragOver] = useState(false);
+  const [safetyInfoOpen, setSafetyInfoOpen] = useState(false);
 
   const [uiState, setUiState] = useState(() => {
     if (controller) {
@@ -113,6 +114,10 @@ export default function RoomBoardApp({ controller, initialState } = {}) {
   }, [controller, initialState]);
 
   const activeController = controller ?? internalControllerRef.current;
+  const safetyDisplay = uiState.safetyFingerprint?.display ?? null;
+  useEffect(() => {
+    setSafetyInfoOpen(false);
+  }, [safetyDisplay]);
   const isConnected = uiState.connectionStatus === 'connected';
   const showShareControls = Boolean(uiState.hasShareUrl || uiState.shareUrl);
   const qrPayload = useMemo(() => {
@@ -196,6 +201,43 @@ export default function RoomBoardApp({ controller, initialState } = {}) {
           ) : uiState.roomId && uiState.peerReady ? (
             <div className="direct-pill" aria-label="Direct peer connection">
               Direct P2P
+            </div>
+          ) : null}
+
+          {uiState.roomId && uiState.peerReady && uiState.safetyFingerprint ? (
+            <div
+              className="safety-fingerprint-wrap"
+              onKeyDown={(event) => {
+                if (event.key === 'Escape') {
+                  setSafetyInfoOpen(false);
+                }
+              }}
+            >
+              <button
+                type="button"
+                className="safety-pill"
+                aria-expanded={safetyInfoOpen}
+                aria-controls="safety-fingerprint-popover"
+                aria-label={`Encryption safety fingerprint ${uiState.safetyFingerprint.display}`}
+                title="Compare with the other peer to verify end-to-end encryption without interception."
+                onClick={() => setSafetyInfoOpen((open) => !open)}
+              >
+                {uiState.safetyFingerprint.display}
+              </button>
+              {safetyInfoOpen ? (
+                <div
+                  id="safety-fingerprint-popover"
+                  className="safety-popover"
+                  role="region"
+                  aria-label="Safety fingerprint verification"
+                >
+                  <p className="safety-popover-copy">
+                    Compare these 4 symbols and 4-character code with the other peer.
+                    Matching values verify end-to-end encryption with no active
+                    interception.
+                  </p>
+                </div>
+              ) : null}
             </div>
           ) : null}
         </div>
