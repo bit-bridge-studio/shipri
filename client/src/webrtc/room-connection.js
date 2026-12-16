@@ -16,6 +16,35 @@ import {
   createPeerConnectionManager,
 } from './peer-connection.js';
 
+const CANONICAL_ROOM_ID_PATTERN = /^[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{5}$/;
+
+function sanitizeNearbyRoomsList(rawRooms) {
+  if (!Array.isArray(rawRooms)) {
+    return [];
+  }
+  const seen = new Set();
+  const sanitized = [];
+  for (const entry of rawRooms) {
+    const roomId = typeof entry?.roomId === 'string' ? entry.roomId : '';
+    if (!CANONICAL_ROOM_ID_PATTERN.test(roomId) || seen.has(roomId)) {
+      continue;
+    }
+    seen.add(roomId);
+    sanitized.push(
+      Object.freeze({
+        roomId,
+        createdAt: typeof entry?.createdAt === 'number' && Number.isFinite(entry.createdAt)
+          ? entry.createdAt
+          : null,
+        expiresAt: typeof entry?.expiresAt === 'number' && Number.isFinite(entry.expiresAt)
+          ? entry.expiresAt
+          : null,
+      }),
+    );
+  }
+  return sanitized;
+}
+
 function resolveOrigin(locationObj, explicitOrigin) {
   if (typeof explicitOrigin === 'string' && explicitOrigin.trim() !== '') {
     return explicitOrigin.trim();
@@ -75,6 +104,8 @@ export function createProductionRoomConnection(options = {}) {
   let pendingPeer = null;
   let handshakeTimer;
   let safetyFingerprint = null;
+  let nearbyDiscoverable = false;
+  let nearbyRooms = [];
 
   function resetHandshake() {
     clearTimeout(handshakeTimer);
@@ -154,12 +185,25 @@ export function createProductionRoomConnection(options = {}) {
         controlState === 'open' &&
         binaryState === 'open',
     );
+    const activeRoomId = peerStateSnapshot.roomId ?? authSnapshot.roomId;
+    const canToggleNearbyVisibility = Boolean(
+      !legacyAuth &&
+        !disposed &&
+        activeRoomId &&
+        peerStateSnapshot.peerState === 'waiting_for_peer' &&
+        peerStateSnapshot.negotiationDuty === 'offerer' &&
+        handshake.getBundle()?.ecdhPublicKeyJwk,
+    );
+    const visibleNearbyRooms =
+      legacyAuth || disposed
+        ? []
+        : nearbyRooms.filter((entry) => entry.roomId !== activeRoomId);
 
     return {
       disposed,
       connectionStatus: peerStateSnapshot.connectionStatus,
       authStatus: authSnapshot.status,
-      roomId: peerStateSnapshot.roomId ?? authSnapshot.roomId,
+      roomId: activeRoomId,
       peerState: peerStateSnapshot.peerState,
       negotiationDuty: peerStateSnapshot.negotiationDuty,
       generation: peerStateSnapshot.generation,
@@ -171,6 +215,9 @@ export function createProductionRoomConnection(options = {}) {
       remoteMemberId,
       peerReady,
       safetyFingerprint: activeSession ? safetyFingerprint : null,
+      canToggleNearbyVisibility,
+      nearbyDiscoverable: Boolean(canToggleNearbyVisibility && nearbyDiscoverable),
+      nearbyRooms: Object.freeze(visibleNearbyRooms),
       hasShareUrl: Boolean(shareUrl),
       lastError: lastError ? { ...lastError } : null,
     };
@@ -400,10 +447,40 @@ export function createProductionRoomConnection(options = {}) {
 
   const unsubscribers = [
     signalingClient.subscribeStatus((status) => {
-      if (!legacyAuth && status?.status === 'disconnected') {
+      if (legacyAuth || disposed) {
+        return;
+      }
+      if (status?.status === 'connected') {
+        signalingClient.emitRaw('nearby:list', {});
+        return;
+      }
+      if (status?.status === 'disconnected') {
         resetHandshake();
         keyLifecycle.wipeForLeave();
         shareUrl = null;
+        nearbyDiscoverable = false;
+        nearbyRooms = [];
+        emitState();
+      }
+    }),
+    signalingClient.subscribeServerEvent('nearby:list', (payload) => {
+      if (legacyAuth || disposed) {
+        return;
+      }
+      nearbyRooms = sanitizeNearbyRoomsList(payload?.rooms);
+      emitState();
+    }),
+    signalingClient.subscribeServerEvent('nearby:visibility', (payload) => {
+      if (legacyAuth || disposed) {
+        return;
+      }
+      const currentRoomId =
+        peerManager.getState().roomId ?? authSession.getState().roomId;
+      if (
+        payload?.roomId === currentRoomId &&
+        typeof payload?.discoverable === 'boolean'
+      ) {
+        nearbyDiscoverable = payload.discoverable;
         emitState();
       }
     }),
@@ -412,6 +489,7 @@ export function createProductionRoomConnection(options = {}) {
         return;
       }
       if (!legacyAuth) {
+        nearbyDiscoverable = false;
         shareUrl = buildRoomShareUrl({ origin: shareOrigin, roomId: payload.roomId });
         remoteMemberId = null;
         peerReadyNotified = false;
@@ -434,9 +512,11 @@ export function createProductionRoomConnection(options = {}) {
     }),
 
     signalingClient.subscribeServerEvent('room:joined', (payload) => {
+      nearbyDiscoverable = false;
       beginExchange(payload?.roomId, payload?.creatorPublicKeyJwk, false);
     }),
     signalingClient.subscribeServerEvent('peer:joined', (payload) => {
+      nearbyDiscoverable = false;
       beginExchange(payload?.roomId, payload?.joinerPublicKeyJwk, true);
     }),
     signalingClient.subscribeServerEvent('room:kem', completeExchange),
@@ -447,6 +527,7 @@ export function createProductionRoomConnection(options = {}) {
       }
       remoteMemberId = null;
       peerReadyNotified = false;
+      nearbyDiscoverable = false;
       if (!legacyAuth) {
         resetHandshake();
         keyLifecycle.wipeForLeave();
@@ -455,6 +536,7 @@ export function createProductionRoomConnection(options = {}) {
           void handshake.start(true).then(({ ecdhPublicKeyJwk: publicKeyJwk }) => {
             if (!disposed && authSession.getState().roomId === roomId) {
               signalingClient.emitRaw('room:rekey', { roomId, creatorPublicKeyJwk: publicKeyJwk });
+              emitState();
             }
           }).catch(() => {
             if (!disposed && authSession.getState().roomId === roomId) {
@@ -482,6 +564,7 @@ export function createProductionRoomConnection(options = {}) {
     remoteMemberId = null;
     lastError = null;
     if (!legacyAuth) {
+      nearbyDiscoverable = false;
       resetHandshake();
       keyLifecycle.wipeForLeave();
       const { ecdhPublicKeyJwk: publicKeyJwk } = await handshake.start(true);
@@ -505,6 +588,7 @@ export function createProductionRoomConnection(options = {}) {
     remoteMemberId = null;
     lastError = null;
     if (!legacyAuth) {
+      nearbyDiscoverable = false;
       resetHandshake();
       keyLifecycle.wipeForLeave();
       const { ecdhPublicKeyJwk: publicKeyJwk } = await handshake.start(false);
@@ -529,6 +613,7 @@ export function createProductionRoomConnection(options = {}) {
     shareUrl = null;
     remoteMemberId = null;
     lastError = null;
+    nearbyDiscoverable = false;
     resetHandshake();
     keyLifecycle.wipeForLeave();
     const { ecdhPublicKeyJwk: publicKeyJwk } = await handshake.start(false);
@@ -538,6 +623,47 @@ export function createProductionRoomConnection(options = {}) {
     });
     emitState();
     return { ok: true, roomId: targetRoomId };
+  }
+
+  function setNearbyVisibility(discoverable) {
+    if (disposed || legacyAuth) {
+      return { ok: false, code: 'UNAVAILABLE' };
+    }
+    const peerSnapshot = peerManager.getState();
+    const activeRoomId = peerSnapshot.roomId ?? authSession.getState().roomId;
+    if (
+      !activeRoomId ||
+      peerSnapshot.peerState !== 'waiting_for_peer' ||
+      peerSnapshot.negotiationDuty !== 'offerer'
+    ) {
+      return { ok: false, code: 'UNAUTHORIZED' };
+    }
+    const nextDiscoverable = Boolean(discoverable);
+    if (nextDiscoverable) {
+      const creatorPublicKeyJwk = handshake.getBundle()?.ecdhPublicKeyJwk ?? null;
+      if (!creatorPublicKeyJwk) {
+        return { ok: false, code: 'SERVER_BUSY' };
+      }
+      signalingClient.emitRaw('nearby:visibility', {
+        roomId: activeRoomId,
+        discoverable: true,
+        creatorPublicKeyJwk,
+      });
+    } else {
+      signalingClient.emitRaw('nearby:visibility', {
+        roomId: activeRoomId,
+        discoverable: false,
+      });
+    }
+    return { ok: true, roomId: activeRoomId, discoverable: nextDiscoverable };
+  }
+
+  function refreshNearbyRooms() {
+    if (disposed || legacyAuth) {
+      return false;
+    }
+    signalingClient.emitRaw('nearby:list', {});
+    return true;
   }
 
   function sendControlMessage(message) {
@@ -562,6 +688,7 @@ export function createProductionRoomConnection(options = {}) {
     shareUrl = null;
     remoteMemberId = null;
     peerReadyNotified = false;
+    nearbyDiscoverable = false;
     resetHandshake();
     keyLifecycle.wipeForLeave();
     authSession.leaveAuthorizedRoom();
@@ -577,6 +704,8 @@ export function createProductionRoomConnection(options = {}) {
     shareUrl = null;
     remoteMemberId = null;
     peerReadyNotified = false;
+    nearbyDiscoverable = false;
+    nearbyRooms = [];
     while (unsubscribers.length > 0) {
       const unsub = unsubscribers.pop();
       unsub();
@@ -599,10 +728,20 @@ export function createProductionRoomConnection(options = {}) {
     return ok;
   }
 
+  if (
+    !legacyAuth &&
+    !disposed &&
+    signalingClient.getStatus?.().status === 'connected'
+  ) {
+    signalingClient.emitRaw('nearby:list', {});
+  }
+
   return Object.freeze({
     createRoom,
     joinRoom,
     joinNearbyRoom,
+    setNearbyVisibility,
+    refreshNearbyRooms,
     leaveRoom,
     reconnect,
     setIceTransportPolicy: (policy) => peerManager.setIceTransportPolicy(policy),
