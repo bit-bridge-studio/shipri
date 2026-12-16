@@ -207,6 +207,7 @@ export function createInitialRoomBoardUiState(overrides = {}) {
     peerState: 'unaffiliated',
     roomId: null,
     peerReady: false,
+    safetyFingerprint: null,
     remoteSyncState: 'empty',
     hasShareUrl: Boolean(overrides.hasShareUrl ?? overrides.shareUrl),
     qrVisible: false,
@@ -426,6 +427,9 @@ export function createRoomBoardController({
       peerState: connState.peerState,
       roomId: effectiveRoomId,
       peerReady: connState.peerReady,
+      safetyFingerprint: connState.peerReady
+        ? (connState.safetyFingerprint ?? null)
+        : null,
       remoteSyncState: remoteBoard ? remoteBoard.getSyncState() : 'empty',
       hasShareUrl: Boolean(activeShareUrl),
       qrVisible: Boolean(effectiveRoomId && qrVisible),
