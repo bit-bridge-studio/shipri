@@ -21,6 +21,9 @@ const ALLOWED_SIGNALING_INBOUND = new Set([
   'room:leave',
   'room:rekey',
   'room:kem',
+  'nearby:list',
+  'nearby:visibility',
+  'nearby:join',
   'ice:get',
   'signal:forward',
 ]);
