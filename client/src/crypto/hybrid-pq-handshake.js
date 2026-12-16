@@ -1,6 +1,7 @@
 import { ml_kem768 } from '@noble/post-quantum/ml-kem.js';
 import { encodeBase64Url, decodeBase64Url } from './base64url.js';
 import { generateNearbyEcdhKeyPair, importNearbyPublicKey, sanitizeNearbyPublicKeyJwk } from './nearby-ecdh.js';
+import { computeSafetyFingerprint } from './safety-fingerprint.js';
 
 export const HYBRID_SCHEME = 'hybrid-p256-mlkem768';
 const encoder = new TextEncoder();
@@ -113,7 +114,22 @@ export function createHybridPqSession() {
         if (diff) throw new Error('Hybrid key confirmation failed');
       }
       const masterKeyBytes = track(new Uint8Array(await derive(info)));
-      result = { masterKeyBytes, bundle, proof: encodeBase64Url(confirmation) };
+      const creatorBundle = kem ? bundle : peer;
+      const joinerBundle = kem ? peer : bundle;
+      const safetyFingerprint = await computeSafetyFingerprint({
+        roomId,
+        creatorBundle,
+        joinerBundle,
+        masterKeyBytes,
+        subtle,
+      });
+      check(generation);
+      result = {
+        masterKeyBytes,
+        bundle,
+        proof: encodeBase64Url(confirmation),
+        safetyFingerprint,
+      };
       return result;
     } finally {
       for (const bytes of secrets) {
