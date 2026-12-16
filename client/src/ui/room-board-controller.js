@@ -27,7 +27,10 @@ import {
 import { buildQrSvgPath, encodeQrMatrix } from './qr-code.js';
 
 const CANONICAL_ROOM_ID_PATTERN = /^[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{5}$/;
-const PATH_ROOM_PATTERN = /^\/room\/([23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{5})\/?$/i;
+const RESERVED_ROOM_IDS = new Set(['READY']);
+const PATH_ROOM_PATTERN = /^\/([23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{5})\/?$/i;
+const MAX_AUTO_JOIN_BUSY_RETRIES = 3;
+const DEFAULT_AUTO_JOIN_BUSY_RETRY_MS = 250;
 
 const ERROR_COPY = Object.freeze({
   ROOM_NOT_FOUND: {
@@ -146,7 +149,7 @@ export function formatErrorCopy(errorObj) {
 
 /**
  * Parses either a canonical room ID (K7M9P) or a full share link
- * containing /room/K7M9P#key=... without leaking key material to logs.
+ * containing /K7M9P or /K7M9P#key=... without leaking key material to logs.
  */
 export function parseRoomEntryInput(rawInput, locationObj) {
   const trimmed = typeof rawInput === 'string' ? rawInput.trim() : '';
@@ -160,6 +163,13 @@ export function parseRoomEntryInput(rawInput, locationObj) {
 
   const normalized = trimmed.toUpperCase();
   if (CANONICAL_ROOM_ID_PATTERN.test(normalized)) {
+    if (RESERVED_ROOM_IDS.has(normalized)) {
+      return {
+        ok: false,
+        code: 'INVALID_ROOM_ID',
+        message: ERROR_COPY.INVALID_ROOM_ID.message,
+      };
+    }
     return { ok: true, roomId: normalized, masterKeyBase64Url: null };
   }
 
@@ -170,7 +180,8 @@ export function parseRoomEntryInput(rawInput, locationObj) {
         : 'https://shipri.app';
     const parsed = new URL(trimmed, base);
     const match = PATH_ROOM_PATTERN.exec(parsed.pathname);
-    if (!match) {
+    const parsedRoomId = match ? match[1].toUpperCase() : null;
+    if (!parsedRoomId || RESERVED_ROOM_IDS.has(parsedRoomId)) {
       return {
         ok: false,
         code: 'INVALID_ROOM_ID',
@@ -187,7 +198,7 @@ export function parseRoomEntryInput(rawInput, locationObj) {
 
     return {
       ok: true,
-      roomId: match[1].toUpperCase(),
+      roomId: parsedRoomId,
       masterKeyBase64Url,
     };
   } catch {
@@ -266,6 +277,7 @@ export function createRoomBoardController({
   iceTransportPolicy = 'all',
   autoConnect = !providedSignalingClient,
   legacyAuth = false,
+  autoJoinBusyRetryMs = DEFAULT_AUTO_JOIN_BUSY_RETRY_MS,
 } = {}) {
   let disposed = false;
   const signalingClient = providedSignalingClient ?? createSignalingClient();
@@ -278,6 +290,10 @@ export function createRoomBoardController({
   let boundRoomId = null;
   let lastSignalingStatus = signalingClient.getStatus?.().status ?? 'disconnected';
   let autoJoinAttempted = false;
+  let lastSyncedPath = null;
+  let pendingAutoJoinRoomId = null;
+  let autoJoinBusyRetries = 0;
+  let autoJoinRetryTimer = null;
   let qrVisible = false;
   let copyFeedback = null;
   let copyTimer = null;
@@ -300,12 +316,53 @@ export function createRoomBoardController({
     };
   }
 
+  function clearAutoJoinRetry() {
+    if (autoJoinRetryTimer !== null) {
+      clearTimeout(autoJoinRetryTimer);
+      autoJoinRetryTimer = null;
+    }
+    pendingAutoJoinRoomId = null;
+    autoJoinBusyRetries = 0;
+  }
+
+  function syncAddressBarPath(nextPath) {
+    if (disposed || typeof nextPath !== 'string' || !nextPath.startsWith('/')) {
+      return;
+    }
+    if (
+      legacyAuth &&
+      nextPath !== '/' &&
+      typeof locationObj?.hash === 'string' &&
+      locationObj.hash.startsWith('#key=')
+    ) {
+      return;
+    }
+    const matchesInitialLocation =
+      lastSyncedPath === null &&
+      locationObj?.pathname === nextPath &&
+      !locationObj?.hash &&
+      !locationObj?.search;
+    if (lastSyncedPath === nextPath || matchesInitialLocation) {
+      lastSyncedPath = nextPath;
+      return;
+    }
+    lastSyncedPath = nextPath;
+    if (typeof historyObj?.replaceState === 'function') {
+      try {
+        historyObj.replaceState(null, '', nextPath);
+      } catch {
+        // Ignore history restriction errors in sandboxed frames.
+      }
+    }
+  }
+
   function resolveInitialRoomIdFromLocation() {
     if (typeof locationObj?.pathname !== 'string') {
       return null;
     }
     const match = PATH_ROOM_PATTERN.exec(locationObj.pathname);
-    return match ? match[1].toUpperCase() : null;
+    const candidate = match ? match[1].toUpperCase() : null;
+    return candidate && !RESERVED_ROOM_IDS.has(candidate) ? candidate : null;
   }
 
   function computeStatusAnnouncement(connState) {
@@ -613,6 +670,11 @@ export function createRoomBoardController({
         reconnectSupervisor.triggerReconnectAttempt();
       }
 
+      if (connState.roomId) {
+        clearAutoJoinRetry();
+        syncAddressBarPath(`/${connState.roomId}`);
+      }
+
       ensureBoardsInitialized(connState);
       statusAnnouncement = computeStatusAnnouncement(connState);
 
@@ -621,11 +683,7 @@ export function createRoomBoardController({
         !connState.roomId &&
         connState.connectionStatus === 'connected'
       ) {
-        const pathRoomId = resolveInitialRoomIdFromLocation();
-        if (pathRoomId) {
-          autoJoinAttempted = true;
-          void joinRoom(`${locationObj.pathname}${locationObj.hash ?? ''}`);
-        }
+        attemptInitialAutoJoin();
       }
       notifyListeners();
     },
@@ -685,10 +743,49 @@ export function createRoomBoardController({
       transferCoordinator.handleBinaryFrame(frameBuffer);
     },
     onError: (err) => {
+      if (
+        err?.code === 'SERVER_BUSY' &&
+        pendingAutoJoinRoomId &&
+        (!err.roomId || err.roomId === pendingAutoJoinRoomId) &&
+        !roomConnection.getState().roomId &&
+        autoJoinBusyRetries < MAX_AUTO_JOIN_BUSY_RETRIES
+      ) {
+        const targetRoomId = pendingAutoJoinRoomId;
+        autoJoinBusyRetries += 1;
+        statusAnnouncement = 'Room key is refreshing. Retrying join...';
+        if (autoJoinRetryTimer !== null) {
+          clearTimeout(autoJoinRetryTimer);
+        }
+        autoJoinRetryTimer = setTimeout(() => {
+          autoJoinRetryTimer = null;
+          if (
+            disposed ||
+            roomConnection.getState().roomId ||
+            pendingAutoJoinRoomId !== targetRoomId
+          ) {
+            return;
+          }
+          void joinRoom(targetRoomId, { fromAutoJoin: true });
+        }, autoJoinBusyRetryMs);
+        if (typeof autoJoinRetryTimer.unref === 'function') {
+          autoJoinRetryTimer.unref();
+        }
+        notifyListeners();
+        return;
+      }
+
+      clearAutoJoinRetry();
       errorBanner = formatErrorCopy(err);
-      if (err?.code === 'ROOM_NOT_FOUND' || err?.code === 'UNAUTHORIZED' || err?.code === 'ROOM_FULL') {
+      if (
+        err?.code === 'ROOM_NOT_FOUND' ||
+        err?.code === 'UNAUTHORIZED' ||
+        err?.code === 'ROOM_FULL' ||
+        err?.code === 'INVALID_ROOM_ID' ||
+        (err?.code === 'SERVER_BUSY' && !roomConnection.getState().roomId)
+      ) {
         reconnectSupervisor.notifyIntentionalLeave();
         teardownBoards();
+        syncAddressBarPath('/');
       } else if (
         err?.code === 'ICE_CONNECTION_FAILED' ||
         err?.code === 'PEER_CONNECTION_FAILED'
@@ -715,6 +812,19 @@ export function createRoomBoardController({
     },
   });
 
+  function attemptInitialAutoJoin() {
+    const pathRoomId = resolveInitialRoomIdFromLocation();
+    if (!pathRoomId) {
+      return;
+    }
+    autoJoinAttempted = true;
+    pendingAutoJoinRoomId = pathRoomId;
+    autoJoinBusyRetries = 0;
+    void joinRoom(`${locationObj.pathname}${locationObj.hash ?? ''}`, {
+      fromAutoJoin: true,
+    });
+  }
+
   if (autoConnect) {
     signalingClient.connect();
   }
@@ -722,17 +832,14 @@ export function createRoomBoardController({
   const initialConn = roomConnection.getState();
   statusAnnouncement = computeStatusAnnouncement(initialConn);
   if (initialConn.connectionStatus === 'connected') {
-    const pathRoomId = resolveInitialRoomIdFromLocation();
-    if (pathRoomId) {
-      autoJoinAttempted = true;
-      void joinRoom(`${locationObj.pathname}${locationObj.hash ?? ''}`);
-    }
+    attemptInitialAutoJoin();
   }
 
   async function createRoom() {
     if (disposed) {
       return { ok: false, code: 'DISPOSED' };
     }
+    clearAutoJoinRetry();
     errorBanner = null;
     qrVisible = false;
     await roomConnection.createRoom({ origin });
@@ -740,21 +847,32 @@ export function createRoomBoardController({
     return { ok: true };
   }
 
-  async function joinRoom(rawInput) {
+  async function joinRoom(rawInput, { fromAutoJoin = false } = {}) {
     if (disposed) {
       return { ok: false, code: 'DISPOSED' };
+    }
+    if (!fromAutoJoin) {
+      clearAutoJoinRetry();
     }
     errorBanner = null;
     qrVisible = false;
 
     const parsed = parseRoomEntryInput(rawInput, locationObj);
     if (!parsed.ok) {
+      if (fromAutoJoin) {
+        clearAutoJoinRetry();
+        syncAddressBarPath('/');
+      }
       errorBanner = formatErrorCopy(parsed);
       notifyListeners();
       return parsed;
     }
 
     if (!legacyAuth && parsed.masterKeyBase64Url) {
+      if (fromAutoJoin) {
+        clearAutoJoinRetry();
+        syncAddressBarPath('/');
+      }
       const legacyLinkError = { ok: false, code: 'INVALID_KEY' };
       errorBanner = formatErrorCopy(legacyLinkError);
       notifyListeners();
@@ -775,7 +893,19 @@ export function createRoomBoardController({
       );
     }
 
-    const result = await roomConnection.joinRoom(parsed.roomId);
+    let result;
+    try {
+      result = await roomConnection.joinRoom(parsed.roomId);
+    } catch (error) {
+      if (
+        disposed ||
+        error?.message === 'Expired hybrid handshake' ||
+        error?.message === 'Room connection has been disposed.'
+      ) {
+        return { ok: false, code: 'CANCELLED' };
+      }
+      throw error;
+    }
     if (result?.ok === false) {
       errorBanner = formatErrorCopy(result);
     }
@@ -787,11 +917,12 @@ export function createRoomBoardController({
     if (disposed) {
       return { ok: false, code: 'DISPOSED' };
     }
+    clearAutoJoinRetry();
     errorBanner = null;
     qrVisible = false;
 
     const normalized = typeof rawRoomId === 'string' ? rawRoomId.trim().toUpperCase() : '';
-    if (!CANONICAL_ROOM_ID_PATTERN.test(normalized)) {
+    if (!CANONICAL_ROOM_ID_PATTERN.test(normalized) || RESERVED_ROOM_IDS.has(normalized)) {
       const invalidError = {
         ok: false,
         code: 'INVALID_ROOM_ID',
@@ -834,12 +965,14 @@ export function createRoomBoardController({
     if (disposed) {
       return;
     }
+    clearAutoJoinRetry();
     qrVisible = false;
     copyFeedback = null;
     errorBanner = null;
     reconnectSupervisor.notifyIntentionalLeave();
     teardownBoards();
     roomConnection.leaveRoom();
+    syncAddressBarPath('/');
     statusAnnouncement = 'Left room and wiped encryption keys from session.';
     notifyListeners();
   }
@@ -969,6 +1102,7 @@ export function createRoomBoardController({
       return;
     }
     disposed = true;
+    clearAutoJoinRetry();
     if (copyTimer) {
       clearTimeout(copyTimer);
       copyTimer = null;

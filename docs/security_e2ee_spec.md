@@ -23,7 +23,7 @@ All binary-to-text fields in JSON schemas use unpadded `base64url` (`RFC 4648` S
 
 ## 2. Key Generation, Distribution & Lifecycle
 
-The current room flow uses a clean `/room/<CODE>` URL. The creator sends an ephemeral P-256 `creatorPublicKeyJwk` with `room:create`; the joiner sends an ephemeral P-256 `joinerPublicKeyJwk` with `room:join`. `room:joined` returns the creator key and `peer:joined` forwards the joiner key. The creator generates a fresh ML-KEM-768 keypair with `@noble/post-quantum`. The joiner encapsulates against its public key and returns the ciphertext via `room:kem`. Both browsers derive 32 bytes with HKDF-SHA256 over ECDH P-256 + ML-KEM-768 (32 bytes each, concatenated in that order), UTF-8 roomId salt and info `shipri-hybrid-p256-mlkem768-v1`. A separate 32-byte HKDF output with info `shipri-hybrid-p256-mlkem768-v1-joiner-confirmation` lets the creator detect implicit rejection of a tampered ciphertext. There is no ECDH-only fallback. The same key enters the existing per-file AES-256-GCM pipeline. Public JWKs are strictly validated and private JWK fields are rejected. Raw symmetric keys never cross signaling or appear in links and QR codes. After `peer:left`, the waiting creator wipes the old key, sends a new public key through `room:rekey`, and derives an independent key with the replacement peer.
+The current room flow uses a clean `/<CODE>` URL. The creator sends an ephemeral P-256 `creatorPublicKeyJwk` with `room:create`; the joiner sends an ephemeral P-256 `joinerPublicKeyJwk` with `room:join`. `room:joined` returns the creator key and `peer:joined` forwards the joiner key. The creator generates a fresh ML-KEM-768 keypair with `@noble/post-quantum`. The joiner encapsulates against its public key and returns the ciphertext via `room:kem`. Both browsers derive 32 bytes with HKDF-SHA256 over ECDH P-256 + ML-KEM-768 (32 bytes each, concatenated in that order), UTF-8 roomId salt and info `shipri-hybrid-p256-mlkem768-v1`. A separate 32-byte HKDF output with info `shipri-hybrid-p256-mlkem768-v1-joiner-confirmation` lets the creator detect implicit rejection of a tampered ciphertext. There is no ECDH-only fallback. The same key enters the existing per-file AES-256-GCM pipeline. Public JWKs are strictly validated and private JWK fields are rejected. Raw symmetric keys never cross signaling or appear in links and QR codes. After `peer:left`, the waiting creator wipes the old key, sends a new public key through `room:rekey`, and derives an independent key with the replacement peer.
 
 This hybrid scheme mitigates Harvest Now, Decrypt Later attacks against passively recorded traffic if classical ECDH is later broken and ML-KEM remains secure. It does not authenticate identities against active signaling substitution. ECDH private keys are non-extractable; the browser drops their references and wipes owned secret buffers after use. The active key stays in memory only and is wiped on disconnect, leave or disposal.
 
@@ -41,7 +41,7 @@ sequenceDiagram
     Note over PeerA: Derive authToken + authVerifier via HKDF (shipri-room-auth-v1)
     PeerA->>Server: room:create { authVerifier }
     Server-->>PeerA: room:created { roomId, peerId, negotiationDuty }
-    PeerA->>PeerB: Share URL https://shipri.app/room/{roomId}#key={masterKeyBase64Url}
+    PeerA->>PeerB: Share URL https://shipri.app/{roomId}#key={masterKeyBase64Url}
     Note over PeerB: Extract #key, cache in tab sessionStorage[roomId], wipe URL via replaceState
     Note over PeerB: Derive authToken via HKDF (shipri-room-auth-v1)
     PeerB->>Server: room:join { roomId, authToken }
@@ -61,7 +61,7 @@ Each peer also generates a persistent room-session `memberId` (16 random CSPRNG 
 
 ### 2.2. URL Hash Fragment (`#key=`) & Reload Recovery Lifecycle
 The share link places the master secret strictly in the URL fragment:
-`https://shipri.app/room/K7M9P#key=<43-char-base64url-master-secret>`
+`https://shipri.app/K7M9P#key=<43-char-base64url-master-secret>`
 
 1. **Fragment-Only Transport**: Per RFC 3986, URL fragments stay strictly client-side and are never sent in HTTP requests, WebSocket handshakes, or `Referer` headers. No authorization token or key material may ever appear in URL paths or query parameters.
 2. **Immediate Address-Bar Cleanup**: Immediately after extracting `#key=` on room entry, the client removes the fragment with:

@@ -17,7 +17,7 @@ Only hybrid rooms support Nearby visibility and joining. Hiding a room does not 
 
 The waiting peer sends the offer and checks the joiner's confirmation. Invalid exchanges or a 15-second timeout terminate the handshake without a classical fallback. Membership changes reset the exchange.
 
-After either peer leaves, the server clears the old creator public key and rejects replacement joins with `SERVER_BUSY` until the waiting creator sends `room:rekey { roomId, creatorPublicKeyJwk }`. Only that room's sole creator socket may rekey; the server replies `room:rekeyed { roomId }`. `signal:forward` and `ice:get` retain their membership checks. Legacy `authVerifier`/`authToken` payloads described below remain for compatibility with existing clients, while the current browser flow uses hybrid key agreement and clean `/room/<CODE>` links.
+After either peer leaves, the server clears the old creator public key and rejects replacement joins with `SERVER_BUSY` until the waiting creator sends `room:rekey { roomId, creatorPublicKeyJwk }`. Only that room's sole creator socket may rekey; the server replies `room:rekeyed { roomId }`. `signal:forward` and `ice:get` retain their membership checks. Legacy `authVerifier`/`authToken` payloads described below remain for compatibility with existing clients, while the current browser flow uses hybrid key agreement and clean `/<CODE>` links.
 
 ---
 
@@ -44,7 +44,7 @@ stateDiagram-v2
 ## 2. Room Rules
 
 1. Room capacity is exactly two active connections.
-2. Room IDs match `^[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{5}$`, generated from five Node.js CSPRNG bytes with unbiased five-bit alphabet indexing and verified unique against active rooms before allocation.
+2. Room IDs match `^[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{5}$` excluding reserved operational route IDs (`READY`), generated from five Node.js CSPRNG bytes with unbiased five-bit alphabet indexing and verified unique against active rooms before allocation.
 3. Production room authorization is independent from the short room ID.
 4. Both members may relay signaling data only to the other active member.
 5. A third connection receives `ROOM_FULL`.
@@ -83,7 +83,7 @@ Full backend development (`backend_development_plan.md`) preserves the accepted 
 
 Shipri separates room access control from both the short public `roomId` and E2EE file/control encryption keys while keeping all secrets out of HTTP paths, query strings, proxy access logs, and `Referer` headers:
 
-* **URL Fragment Boundary**: Share links use `https://shipri.app/room/<roomId>#key=<masterKeyBase64Url>`. Per RFC 3986, the `#key=` fragment is never transmitted in HTTP requests or WebSocket handshake headers (`security_e2ee_spec.md` Section `2.3`).
+* **URL Fragment Boundary**: Share links use `https://shipri.app/<roomId>#key=<masterKeyBase64Url>`. Per RFC 3986, the `#key=` fragment is never transmitted in HTTP requests or WebSocket handshake headers (`security_e2ee_spec.md` Section `2.3`).
 * **One-Way HKDF Domain Derivation**: Before calling `room:create` (before `roomId` exists), the creating client derives a 256-bit (32-byte) room authorization secret from the 256-bit CSPRNG `#key=` master secret (`masterKeyBytes`) using Web Crypto HKDF-SHA256:
   * `ikm`: `masterKeyBytes` (32 bytes)
   * `salt`: UTF-8 bytes of `"shipri-room-auth-salt-v1"` (constant domain salt independent of `roomId`)

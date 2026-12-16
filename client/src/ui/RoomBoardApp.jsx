@@ -285,7 +285,7 @@ export default function RoomBoardApp({ controller, initialState } = {}) {
                 id="board-join-input"
                 type="text"
                 className="room-id-input"
-                placeholder="K7M9P or https://.../room/K7M9P"
+                placeholder="K7M9P or https://.../K7M9P"
                 value={joinInput}
                 onChange={(event) => setJoinInput(event.target.value)}
                 disabled={!isConnected}

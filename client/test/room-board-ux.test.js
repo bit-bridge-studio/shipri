@@ -200,7 +200,7 @@ describe('Accessible shared room-board UX (ticket [55])', () => {
         connectionStatus: 'connected',
         roomId: 'K7M9P',
         peerState: 'waiting_for_peer',
-        shareUrl: 'https://shipri.app/room/K7M9P',
+        shareUrl: 'https://shipri.app/K7M9P',
         qrVisible: true,
       }),
     }));
@@ -215,17 +215,29 @@ describe('Accessible shared room-board UX (ticket [55])', () => {
       roomId: 'K7M9P',
       masterKeyBase64Url: null,
     });
-    expect(parseRoomEntryInput('https://shipri.app/room/k7m9p', { origin: 'https://shipri.app' })).toEqual({
+    expect(parseRoomEntryInput('https://shipri.app/k7m9p', { origin: 'https://shipri.app' })).toEqual({
       ok: true,
       roomId: 'K7M9P',
       masterKeyBase64Url: null,
+    });
+    expect(parseRoomEntryInput('https://shipri.app/room/K7M9P', { origin: 'https://shipri.app' })).toMatchObject({
+      ok: false,
+      code: 'INVALID_ROOM_ID',
+    });
+    expect(parseRoomEntryInput('https://shipri.app/ready', { origin: 'https://shipri.app' })).toMatchObject({
+      ok: false,
+      code: 'INVALID_ROOM_ID',
+    });
+    expect(parseRoomEntryInput('READY', { origin: 'https://shipri.app' })).toMatchObject({
+      ok: false,
+      code: 'INVALID_ROOM_ID',
     });
     expect(parseRoomEntryInput('KI0OP', { origin: 'https://shipri.app' }).ok).toBe(false);
   });
 
   it('generates offline ISO/IEC 18004 QR matrices and SVG paths for #key= invite links', () => {
     const sampleUrl =
-      'https://shipri.app/room/K3AFL#key=0123456789abcdef0123456789abcdef0123456789a';
+      'https://shipri.app/K3AFL#key=0123456789abcdef0123456789abcdef0123456789a';
     const qr = encodeQrMatrix(sampleUrl);
 
     expect(qr.version).toBeGreaterThanOrEqual(4);
@@ -280,7 +292,7 @@ describe('Accessible shared room-board UX (ticket [55])', () => {
     expect(entryMarkup).not.toContain('Receiver Mode');
 
     const shareUrl =
-      'https://shipri.app/room/K2XXC#key=0123456789abcdef0123456789abcdef0123456789a';
+      'https://shipri.app/K2XXC#key=0123456789abcdef0123456789abcdef0123456789a';
     const boardState = createInitialRoomBoardUiState({
       connectionStatus: 'connected',
       peerState: 'connected',
@@ -381,7 +393,7 @@ describe('Accessible shared room-board UX (ticket [55])', () => {
   it('connects two peers cleanly via share URL, strips #key=, shares files, and completes download with zero leaked keys or filenames', async () => {
     const sampleKey = generateMasterKey().masterKeyBase64Url;
     const parsedLink = parseRoomEntryInput(
-      `https://shipri.app/room/K3AFL#key=${sampleKey}`,
+      `https://shipri.app/K3AFL#key=${sampleKey}`,
       { origin: 'https://shipri.app' },
     );
     expect(parsedLink).toEqual({
@@ -621,5 +633,145 @@ describe('Accessible shared room-board UX (ticket [55])', () => {
     const css = fs.readFileSync(path.join(CLIENT_SRC_DIR, 'index.css'), 'utf8');
     expect(css).toContain('.safety-pill');
     expect(css).toContain('.safety-popover');
+  });
+
+  it('synchronizes browser address bar on create/leave/error and retries transient SERVER_BUSY during reload auto-join', async () => {
+    // 1. Create room updates address bar to /<CODE> and leaveRoom resets to /
+    const hostSocketFactory = createMockSocketFactory({ idPrefix: 'addr-host' });
+    const hostClient = createSignalingClient({ url: 'https://shipri.app', ioFactory: hostSocketFactory });
+    const hostLoc = { origin: 'https://shipri.app', pathname: '/', search: '', hash: '' };
+    const hostHistory = {
+      replaceState: vi.fn((_s, _t, nextUrl) => {
+        hostLoc.pathname = nextUrl;
+      }),
+    };
+    const hostCtrl = createRoomBoardController({
+      signalingClient: hostClient,
+      peerConnectionFactory: createMockPeerConnectionFactory(),
+      storage: createMemoryStorage(),
+      locationObj: hostLoc,
+      historyObj: hostHistory,
+      navigatorObj: { clipboard: { writeText: async () => {} } },
+      autoConnect: false,
+    });
+    hostClient.connect();
+    hostSocketFactory.lastSocket.simulateConnect();
+    await hostCtrl.createRoom();
+    hostSocketFactory.lastSocket.simulateServerEvent('room:created', {
+      roomId: 'K7M9P',
+      peerId: 'peer-host',
+      negotiationDuty: 'offerer',
+    });
+    await new Promise((r) => setTimeout(r, 10));
+    expect(hostLoc.pathname).toBe('/K7M9P');
+    expect(hostHistory.replaceState).toHaveBeenCalledWith(null, '', '/K7M9P');
+
+    hostCtrl.leaveRoom();
+    expect(hostLoc.pathname).toBe('/');
+    expect(hostHistory.replaceState).toHaveBeenLastCalledWith(null, '', '/');
+    hostCtrl.dispose();
+    hostClient.dispose();
+
+    // 2. Initial URL auto-join retries transient SERVER_BUSY during rekey window and joins cleanly
+    const retrySocketFactory = createMockSocketFactory({ idPrefix: 'addr-retry' });
+    const retryClient = createSignalingClient({ url: 'https://shipri.app', ioFactory: retrySocketFactory });
+    const retryLoc = { origin: 'https://shipri.app', pathname: '/K8M2N', search: '', hash: '' };
+    const retryHistory = {
+      replaceState: vi.fn((_s, _t, nextUrl) => {
+        retryLoc.pathname = nextUrl;
+      }),
+    };
+    const retryCtrl = createRoomBoardController({
+      signalingClient: retryClient,
+      peerConnectionFactory: createMockPeerConnectionFactory(),
+      storage: createMemoryStorage(),
+      locationObj: retryLoc,
+      historyObj: retryHistory,
+      navigatorObj: { clipboard: { writeText: async () => {} } },
+      autoConnect: false,
+      autoJoinBusyRetryMs: 10,
+    });
+    retryClient.connect();
+    const retrySock = retrySocketFactory.lastSocket;
+    let joinAttempts = 0;
+    const origRetryEmit = retrySock.emit.bind(retrySock);
+    retrySock.emit = (event, payload) => {
+      origRetryEmit(event, payload);
+      if (event === 'room:join') {
+        joinAttempts += 1;
+        queueMicrotask(() => {
+          if (joinAttempts === 1) {
+            retrySock.simulateServerEvent('room:error', {
+              roomId: 'K8M2N',
+              code: 'SERVER_BUSY',
+              message: 'Room key is being refreshed.',
+            });
+          } else {
+            retrySock.simulateServerEvent('room:joined', {
+              roomId: 'K8M2N',
+              peerId: 'peer-rejoin',
+              negotiationDuty: 'answerer',
+              creatorPublicKeyJwk: {
+                kty: 'EC',
+                crv: 'P-256',
+                x: 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA',
+                y: 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA',
+              },
+            });
+          }
+        });
+      }
+      return retrySock;
+    };
+    retrySock.simulateConnect();
+    await expect.poll(() => joinAttempts).toBe(2);
+    await expect.poll(() => retryCtrl.getState().roomId).toBe('K8M2N');
+    expect(retryCtrl.getState().errorBanner).toBeNull();
+    expect(retryLoc.pathname).toBe('/K8M2N');
+    await new Promise((r) => setTimeout(r, 10));
+    retryCtrl.dispose();
+    retryClient.dispose();
+
+    // 3. Expired solo waiting room resets address bar to / on ROOM_NOT_FOUND
+    const expiredSocketFactory = createMockSocketFactory({ idPrefix: 'addr-exp' });
+    const expiredClient = createSignalingClient({ url: 'https://shipri.app', ioFactory: expiredSocketFactory });
+    const expiredLoc = { origin: 'https://shipri.app', pathname: '/K9N3P', search: '', hash: '' };
+    const expiredHistory = {
+      replaceState: vi.fn((_s, _t, nextUrl) => {
+        expiredLoc.pathname = nextUrl;
+      }),
+    };
+    const expiredCtrl = createRoomBoardController({
+      signalingClient: expiredClient,
+      peerConnectionFactory: createMockPeerConnectionFactory(),
+      storage: createMemoryStorage(),
+      locationObj: expiredLoc,
+      historyObj: expiredHistory,
+      navigatorObj: { clipboard: { writeText: async () => {} } },
+      autoConnect: false,
+    });
+    expiredClient.connect();
+    const expSock = expiredSocketFactory.lastSocket;
+    const origExpEmit = expSock.emit.bind(expSock);
+    expSock.emit = (event, payload) => {
+      origExpEmit(event, payload);
+      if (event === 'room:join') {
+        queueMicrotask(() => {
+          expSock.simulateServerEvent('room:error', {
+            roomId: 'K9N3P',
+            code: 'ROOM_NOT_FOUND',
+            message: 'Room does not exist or has expired.',
+          });
+        });
+      }
+      return expSock;
+    };
+    expSock.simulateConnect();
+    await expect.poll(() => expiredCtrl.getState().errorBanner?.code).toBe('ROOM_NOT_FOUND');
+    expect(expiredLoc.pathname).toBe('/');
+    expect(expiredHistory.replaceState).toHaveBeenCalledWith(null, '', '/');
+    await new Promise((r) => setTimeout(r, 10));
+    expiredCtrl.dispose();
+    expiredClient.dispose();
   });
 });

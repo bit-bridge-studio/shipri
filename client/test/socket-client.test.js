@@ -159,13 +159,13 @@ describe('event sanitization and normalization', () => {
     expect(sanitizedTurn).not.toContain('u1:p1@');
 
     const sanitizedUrl = sanitizeTextValue(
-      'Failed opening https://shipri.app/room/K32X3#key=secretMasterKey123?token=authTok999',
+      'Failed opening https://shipri.app/K32X3#key=secretMasterKey123?token=authTok999',
     );
     expect(sanitizedUrl).not.toContain('secretMasterKey123');
     expect(sanitizedUrl).not.toContain('authTok999');
 
     const sanitizedMultiFragment = sanitizeTextValue(
-      '/room/K32X3#foo=bar&key=secretFrag2',
+      '/K32X3#foo=bar&key=secretFrag2',
     );
     expect(sanitizedMultiFragment).not.toContain('secretFrag2');
 
@@ -293,7 +293,7 @@ describe('event sanitization and normalization', () => {
       fileBoard: [{ name: 'hidden.txt' }],
       ciphertext: 'encrypted-blob-secret',
       chunkData: new Uint8Array([1, 2, 3, 4]),
-      shareUrl: 'https://shipri.app/room/K32X3#key=masterFragmentKey',
+      shareUrl: 'https://shipri.app/K32X3#key=masterFragmentKey',
       roomToken: 'room-auth-token-secret',
     });
 
@@ -308,7 +308,7 @@ describe('event sanitization and normalization', () => {
       event: 'room:join',
       timestamp: '2026-11-18T15:00:03.000Z',
       payload: {
-        roomId: 'https://shipri.app/room/K32X3#key=leakAttempt',
+        roomId: 'https://shipri.app/K32X3#key=leakAttempt',
       },
     });
     expect(malformedJoin.roomId).toBeUndefined();
