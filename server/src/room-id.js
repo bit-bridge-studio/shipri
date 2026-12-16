@@ -7,6 +7,7 @@ import {
 
 export const ROOM_ID_ALPHABET = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
 export const ROOM_ID_PATTERN = /^[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{5}$/;
+export const RESERVED_ROOM_IDS = Object.freeze(new Set(['READY']));
 export const PEER_ID_PATTERN = /^peer-[a-f0-9]{16}$/;
 export const MAX_ROOM_ID_ATTEMPTS = 65_536;
 export const SIGNAL_DATA_MAX_BYTES = 65_536;
@@ -24,8 +25,15 @@ function isPlainObject(value) {
  * Generates a canonical five-character room identifier using Node.js CSPRNG.
  */
 export function generateRoomId(randomBytesFn = randomBytes) {
-  const bytes = randomBytesFn(5);
-  return Array.from(bytes, (byte) => ROOM_ID_ALPHABET[byte & 31]).join('');
+  for (let attempt = 0; attempt < MAX_ROOM_ID_ATTEMPTS; attempt += 1) {
+    const bytes = randomBytesFn(5);
+    const candidate = Array.from(bytes, (byte) => ROOM_ID_ALPHABET[byte & 31]).join('');
+    if (!RESERVED_ROOM_IDS.has(candidate)) {
+      return candidate;
+    }
+  }
+
+  throw new Error('Unable to generate a non-reserved room ID.');
 }
 
 /**
@@ -40,7 +48,11 @@ export function generatePeerId(randomBytesFn = randomBytes) {
  * Checks whether a value matches the canonical five-character room ID format.
  */
 export function isValidRoomId(value) {
-  return typeof value === 'string' && ROOM_ID_PATTERN.test(value);
+  return (
+    typeof value === 'string' &&
+    ROOM_ID_PATTERN.test(value) &&
+    !RESERVED_ROOM_IDS.has(value)
+  );
 }
 
 /**
@@ -49,7 +61,7 @@ export function isValidRoomId(value) {
 export function allocateUniqueRoomId(activeRooms, createId = generateRoomId) {
   for (let attempt = 0; attempt < MAX_ROOM_ID_ATTEMPTS; attempt += 1) {
     const candidate = createId();
-    if (!activeRooms.has(candidate)) {
+    if (!RESERVED_ROOM_IDS.has(candidate) && !activeRooms.has(candidate)) {
       return candidate;
     }
   }
