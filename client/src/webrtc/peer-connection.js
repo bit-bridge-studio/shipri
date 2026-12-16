@@ -4,6 +4,7 @@ import { validateProductionIceServers } from './ice-config.js';
 export const PRODUCTION_CONTROL_CHANNEL_LABEL = 'shipri-control';
 export const PRODUCTION_BINARY_CHANNEL_LABEL = 'shipri-binary';
 export const DEFAULT_ICE_GATHERING_TIMEOUT_MS = 5000;
+export const DEFAULT_PATH_STATS_SETTLE_DELAY_MS = 100;
 
 const ROOM_ID_PATTERN = /^[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{5}$/;
 const SAFE_PEER_ID_PATTERN = /^[A-Za-z0-9_-]{1,128}$/;
@@ -41,7 +42,7 @@ export function inspectSelectedPath(statsReport) {
   const candidates = new Map();
   const pairsById = new Map();
   let selectedPairIdFromTransport = null;
-  let selectedPair = null;
+  let fallbackSelectedPair = null;
 
   statsReport.forEach((stat, key) => {
     if (!isPlainObject(stat)) {
@@ -74,14 +75,15 @@ export function inspectSelectedPath(statsReport) {
         stat.selected === true ||
         (stat.nominated === true && stat.state === 'succeeded')
       ) {
-        selectedPair = stat;
+        fallbackSelectedPair = stat;
       }
     }
   });
 
-  if (!selectedPair && selectedPairIdFromTransport) {
-    selectedPair = pairsById.get(selectedPairIdFromTransport) ?? null;
-  }
+  const selectedPair =
+    (selectedPairIdFromTransport
+      ? pairsById.get(selectedPairIdFromTransport) ?? null
+      : null) ?? fallbackSelectedPair;
 
   if (!selectedPair) {
     return createInitialSelectedPath();
@@ -131,6 +133,7 @@ export function createPeerConnectionManager(options = {}) {
     signalingClient,
     peerConnectionFactory = createDefaultPeerConnectionFactory(),
     iceGatheringTimeoutMs = DEFAULT_ICE_GATHERING_TIMEOUT_MS,
+    pathStatsSettleDelayMs = DEFAULT_PATH_STATS_SETTLE_DELAY_MS,
     onStateChange,
     onChannelOpen,
     onChannelClose,
@@ -161,6 +164,9 @@ export function createPeerConnectionManager(options = {}) {
   let staleEventsIgnored = 0;
   let lastError = null;
   let selectedPath = createInitialSelectedPath();
+  let iceTransportCleanup = null;
+  let boundIceTransport = null;
+  let pathSettleTimer = null;
 
   const channels = new Map();
   const channelCleanupFns = [];
@@ -228,6 +234,13 @@ export function createPeerConnectionManager(options = {}) {
     }
   }
 
+  function clearPathSettleTimer() {
+    if (pathSettleTimer !== null) {
+      clearTimeout(pathSettleTimer);
+      pathSettleTimer = null;
+    }
+  }
+
   function rejectPendingIceWaiter(reasonCode, reasonMessage) {
     if (!pendingIceWaiter) {
       return;
@@ -239,7 +252,17 @@ export function createPeerConnectionManager(options = {}) {
 
   function teardownConnection() {
     clearGatheringTimer();
+    clearPathSettleTimer();
     rejectPendingIceWaiter('NEGOTIATION_CANCELLED', 'Connection torn down.');
+    if (typeof iceTransportCleanup === 'function') {
+      try {
+        iceTransportCleanup();
+      } catch {
+        // Ignore ICE transport listener cleanup errors during teardown.
+      }
+      iceTransportCleanup = null;
+    }
+    boundIceTransport = null;
     remoteGeneration = null;
     iceGatheringStalled = false;
     remoteDescriptionSet = false;
@@ -312,7 +335,7 @@ export function createPeerConnectionManager(options = {}) {
         staleEventsIgnored += 1;
         return;
       }
-      if (activeConnection && selectedPath.mode === 'unknown') {
+      if (activeConnection) {
         void refreshSelectedPath(activeConnection, expectedGen);
       }
       if (typeof onChannelOpen === 'function') {
@@ -365,7 +388,71 @@ export function createPeerConnectionManager(options = {}) {
     });
   }
 
-  async function refreshSelectedPath(pc, expectedGen) {
+  function isPeerConnectionConnected(pc) {
+    return Boolean(
+      pc &&
+        (pc.iceConnectionState === 'connected' ||
+          pc.iceConnectionState === 'completed' ||
+          pc.connectionState === 'connected'),
+    );
+  }
+
+  function attachIceTransportPathListener(pc, expectedGen) {
+    const iceTransport = pc?.sctp?.transport?.iceTransport ?? null;
+    if (
+      !iceTransport ||
+      iceTransport === boundIceTransport ||
+      typeof iceTransport.addEventListener !== 'function'
+    ) {
+      return;
+    }
+    if (typeof iceTransportCleanup === 'function') {
+      iceTransportCleanup();
+      iceTransportCleanup = null;
+    }
+    const onPairChange = () => {
+      if (disposed || expectedGen !== generation || activeConnection !== pc) {
+        return;
+      }
+      void refreshSelectedPath(pc, expectedGen);
+    };
+    iceTransport.addEventListener('selectedcandidatepairchange', onPairChange);
+    boundIceTransport = iceTransport;
+    iceTransportCleanup = () => {
+      if (typeof iceTransport.removeEventListener === 'function') {
+        iceTransport.removeEventListener('selectedcandidatepairchange', onPairChange);
+      }
+      if (boundIceTransport === iceTransport) {
+        boundIceTransport = null;
+      }
+    };
+  }
+
+  function schedulePathSettleRefresh(pc, expectedGen) {
+    if (
+      disposed ||
+      expectedGen !== generation ||
+      activeConnection !== pc ||
+      !isPeerConnectionConnected(pc) ||
+      !Number.isFinite(pathStatsSettleDelayMs) ||
+      pathStatsSettleDelayMs <= 0
+    ) {
+      return;
+    }
+    clearPathSettleTimer();
+    pathSettleTimer = setTimeout(() => {
+      pathSettleTimer = null;
+      if (disposed || expectedGen !== generation || activeConnection !== pc) {
+        return;
+      }
+      void refreshSelectedPath(pc, expectedGen, { scheduleSettle: false });
+    }, pathStatsSettleDelayMs);
+    if (typeof pathSettleTimer.unref === 'function') {
+      pathSettleTimer.unref();
+    }
+  }
+
+  async function refreshSelectedPath(pc, expectedGen, { scheduleSettle = true } = {}) {
     if (
       disposed ||
       expectedGen !== generation ||
@@ -374,13 +461,25 @@ export function createPeerConnectionManager(options = {}) {
     ) {
       return;
     }
+    attachIceTransportPathListener(pc, expectedGen);
     try {
       const stats = await pc.getStats();
       if (disposed || expectedGen !== generation) {
         return;
       }
-      selectedPath = inspectSelectedPath(stats);
-      notifyState();
+      const nextPath = inspectSelectedPath(stats);
+      if (
+        nextPath.mode !== selectedPath.mode ||
+        nextPath.relayed !== selectedPath.relayed
+      ) {
+        selectedPath = nextPath;
+        notifyState();
+      }
+      if (selectedPath.mode === 'local_lan') {
+        clearPathSettleTimer();
+      } else if (scheduleSettle && isPeerConnectionConnected(pc)) {
+        schedulePathSettleRefresh(pc, expectedGen);
+      }
     } catch {
       // Stats inspection is best-effort.
     }
@@ -461,6 +560,9 @@ export function createPeerConnectionManager(options = {}) {
       if (pc.iceGatheringState === 'complete') {
         clearGatheringTimer();
         iceGatheringStalled = false;
+        if (isPeerConnectionConnected(pc)) {
+          void refreshSelectedPath(pc, expectedGen);
+        }
       }
       notifyState();
     };
@@ -527,6 +629,7 @@ export function createPeerConnectionManager(options = {}) {
   }
 
   async function flushQueuedCandidates(pc, expectedGen) {
+    let appliedAny = false;
     while (queuedRemoteCandidates.length > 0) {
       if (disposed || expectedGen !== generation || activeConnection !== pc) {
         return;
@@ -534,6 +637,7 @@ export function createPeerConnectionManager(options = {}) {
       const candidate = queuedRemoteCandidates.shift();
       try {
         await pc.addIceCandidate(candidate);
+        appliedAny = true;
       } catch (error) {
         if (disposed || expectedGen !== generation) {
           return;
@@ -545,6 +649,15 @@ export function createPeerConnectionManager(options = {}) {
           roomId,
         );
       }
+    }
+    if (
+      appliedAny &&
+      !disposed &&
+      expectedGen === generation &&
+      activeConnection === pc &&
+      isPeerConnectionConnected(pc)
+    ) {
+      void refreshSelectedPath(pc, expectedGen);
     }
   }
 
@@ -663,6 +776,14 @@ export function createPeerConnectionManager(options = {}) {
       }
       try {
         await pc.addIceCandidate(signalData.candidate);
+        if (
+          !disposed &&
+          expectedGen === generation &&
+          activeConnection === pc &&
+          isPeerConnectionConnected(pc)
+        ) {
+          void refreshSelectedPath(pc, expectedGen);
+        }
       } catch (error) {
         if (!disposed && expectedGen === generation) {
           reportError(
