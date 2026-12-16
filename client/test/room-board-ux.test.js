@@ -560,4 +560,66 @@ describe('Accessible shared room-board UX (ticket [55])', () => {
     clientA.dispose();
     clientB.dispose();
   });
+
+  it('renders non-blocking safety fingerprint pill in RoomBoardApp only when peerReady is true and hides on disconnect/rekey', () => {
+    const fingerprint = {
+      symbols: ['🦊', '🌊', '⚡', '🔑'],
+      hexCode: 'E4A9',
+      display: '🦊 🌊 ⚡ 🔑 \u00b7 E4A9',
+      scheme: 'hybrid-p256-mlkem768',
+    };
+    const readyState = createInitialRoomBoardUiState({
+      connectionStatus: 'connected',
+      peerState: 'connected',
+      roomId: 'K7M9P',
+      peerReady: true,
+      safetyFingerprint: fingerprint,
+      remoteFiles: [
+        {
+          fileId: 'cccccccccccccccccccccc',
+          fileName: 'notes.txt',
+          fileSize: 512,
+          fileType: 'text/plain',
+          availability: 'available',
+        },
+      ],
+    });
+
+    const readyMarkup = renderToStaticMarkup(
+      React.createElement(RoomBoardApp, { initialState: readyState }),
+    );
+    expect(readyMarkup).toContain('class="safety-pill"');
+    expect(readyMarkup).toContain(fingerprint.display);
+    expect(readyMarkup).toContain('Encryption safety fingerprint');
+    expect(readyMarkup).not.toContain('aria-modal="true"');
+    expect(readyMarkup).not.toContain('role="dialog"');
+    expect(readyMarkup).toContain('Choose Files');
+    expect(readyMarkup).toContain('Download');
+
+    const waitingMarkup = renderToStaticMarkup(
+      React.createElement(RoomBoardApp, {
+        initialState: {
+          ...readyState,
+          peerReady: false,
+          safetyFingerprint: fingerprint,
+        },
+      }),
+    );
+    expect(waitingMarkup).not.toContain('class="safety-pill"');
+    expect(waitingMarkup).not.toContain(fingerprint.display);
+
+    const clearedMarkup = renderToStaticMarkup(
+      React.createElement(RoomBoardApp, {
+        initialState: {
+          ...readyState,
+          safetyFingerprint: null,
+        },
+      }),
+    );
+    expect(clearedMarkup).not.toContain('class="safety-pill"');
+
+    const css = fs.readFileSync(path.join(CLIENT_SRC_DIR, 'index.css'), 'utf8');
+    expect(css).toContain('.safety-pill');
+    expect(css).toContain('.safety-popover');
+  });
 });
