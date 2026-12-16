@@ -42,7 +42,7 @@ test.describe('Resilience, forced TURN, errors, and backend privacy E2E (ticket 
       await peerB.page.getByRole('button', { name: 'Dismiss' }).click();
 
       // 2. Non-existent room -> ROOM_NOT_FOUND
-      await peerB.page.goto(`${clientUrl}/room/K3ZZZ`);
+      await peerB.page.goto(`${clientUrl}/K3ZZZ`);
       await expect(peerB.page.getByRole('alert')).toContainText('Room not found or expired');
       await peerB.page.getByRole('button', { name: 'Dismiss' }).click();
 
@@ -55,7 +55,7 @@ test.describe('Resilience, forced TURN, errors, and backend privacy E2E (ticket 
       const realRoomId = new URL(validShareUrl).pathname.split('/').pop();
       const wrongKey = generateMasterKey().masterKeyBase64Url;
 
-      await peerB.page.goto(`${clientUrl}/room/${realRoomId}#key=${wrongKey}`);
+      await peerB.page.goto(`${clientUrl}/${realRoomId}#key=${wrongKey}`);
       await expect(peerB.page.getByRole('alert')).toContainText('Invalid encryption key');
 
       // 4. Truly unsupported browser context (no showSaveFilePicker and no URL.createObjectURL) sees guidance & blocks downloads
@@ -293,6 +293,80 @@ test.describe('Resilience, forced TURN, errors, and backend privacy E2E (ticket 
           String(fileFromB.sizeBytes),
         ],
       });
+
+      expect(peerA.pageErrors).toEqual([]);
+      expect(peerB.pageErrors).toEqual([]);
+    } finally {
+      await harness.close();
+    }
+  });
+
+  test('syncs clean /<CODE> address bar, resets solo waiting rooms on reload, and auto-rejoins active two-peer rooms after reload', async ({
+    browser,
+  }) => {
+    const harness = await startPeerRoomHarness({ browser });
+    try {
+      const { peerA, peerB, clientUrl } = harness;
+      await Promise.all([
+        peerA.page.goto(clientUrl),
+        peerB.page.goto(clientUrl),
+      ]);
+
+      // Solo waiting room updates host URL to /<CODE> and resets to / on reload
+      await peerA.page.getByRole('button', { name: 'Create Room' }).click();
+      await expect(peerA.page.locator('.board-room-id')).toBeVisible();
+      const expiredRoomId = (await peerA.page.locator('.board-room-id').innerText()).trim();
+      await expect(peerA.page).toHaveURL(`${clientUrl}/${expiredRoomId}`);
+
+      await peerA.page.reload();
+      await expect(peerA.page.getByRole('alert')).toContainText('Room not found or expired');
+      await expect(peerA.page).toHaveURL(`${clientUrl}/`);
+      await peerA.page.getByRole('button', { name: 'Dismiss' }).click();
+
+      // Active two-peer room syncs /<CODE>, auto-rejoins after peer reload + rekey, and resets on leave
+      await peerA.page.getByRole('button', { name: 'Create Room' }).click();
+      await expect(peerA.page.locator('.board-room-id')).toBeVisible();
+      const activeRoomId = (await peerA.page.locator('.board-room-id').innerText()).trim();
+      await expect(peerA.page).toHaveURL(`${clientUrl}/${activeRoomId}`);
+
+      await peerB.page.getByLabel('Room ID or invite link').fill(activeRoomId);
+      await peerB.page.getByRole('button', { name: 'Join Room' }).click();
+      await expect(peerB.page).toHaveURL(`${clientUrl}/${activeRoomId}`);
+      await expect(peerA.page.getByText('Encrypted peer session ready')).toBeVisible();
+      await expect(peerB.page.getByText('Encrypted peer session ready')).toBeVisible();
+
+      const initialFingerprint = (await peerA.page.locator('.safety-pill').innerText()).trim();
+
+      await peerB.page.reload();
+      await expect(peerA.page.getByText('Encrypted peer session ready')).toBeVisible();
+      await expect(peerB.page.getByText('Encrypted peer session ready')).toBeVisible();
+      await expect(peerB.page).toHaveURL(`${clientUrl}/${activeRoomId}`);
+
+      const renewedFingerprintA = (await peerA.page.locator('.safety-pill').innerText()).trim();
+      const renewedFingerprintB = (await peerB.page.locator('.safety-pill').innerText()).trim();
+      expect(renewedFingerprintA).toBe(renewedFingerprintB);
+      expect(renewedFingerprintA).not.toBe(initialFingerprint);
+
+      const postReloadFile = await dropVirtualFile(peerA.page, {
+        name: 'after-reload.bin',
+        sizeBytes: 64 * 1024 + 19,
+        seed: 777,
+      });
+      await expect(
+        peerB.page.getByRole('button', { name: 'Download after-reload.bin' }),
+      ).toBeEnabled();
+      await peerB.page.getByRole('button', { name: 'Download after-reload.bin' }).click();
+      await expect(
+        peerB.page.locator('li.transfer-row', { hasText: 'after-reload.bin' }).locator('.transfer-state-label'),
+      ).toHaveText('Completed');
+      const saved = await peerB.getSavedFiles();
+      expect(saved).toHaveLength(1);
+      expect(Buffer.compare(saved[0].bytes, postReloadFile.bytes)).toBe(0);
+
+      await peerB.page.getByRole('button', { name: 'Leave Room' }).click();
+      await expect(peerB.page).toHaveURL(`${clientUrl}/`);
+      await peerA.page.getByRole('button', { name: 'Leave Room' }).click();
+      await expect(peerA.page).toHaveURL(`${clientUrl}/`);
 
       expect(peerA.pageErrors).toEqual([]);
       expect(peerB.pageErrors).toEqual([]);
