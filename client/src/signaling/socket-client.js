@@ -16,6 +16,8 @@ const POC_SERVER_EVENTS = Object.freeze([
   'peer:left',
   'signal:receive',
   'ice:credentials',
+  'nearby:list',
+  'nearby:visibility',
   'room:error',
 ]);
 
@@ -43,6 +45,10 @@ const REDACTED_KEY_NAMES = new Set([
   'masterkey',
   'encryptionkey',
   'hashkey',
+  'creatorpublickeyjwk',
+  'joinerpublickeyjwk',
+  'mlkempublickey',
+  'mlkemciphertext',
   'shareurl',
   'url',
   'fileid',
@@ -379,6 +385,34 @@ function buildNormalizedPayloadDetails(safeEvent, payload) {
 
     case 'room:kem':
       return { roomId, summary: 'Hybrid room key exchange' };
+
+    case 'nearby:list': {
+      const roomCount = Array.isArray(payload?.rooms) ? payload.rooms.length : 0;
+      return {
+        summary:
+          payload && Array.isArray(payload.rooms)
+            ? `Nearby room list (${roomCount} room(s))`
+            : 'Request Nearby room list',
+        meta: { roomCount },
+      };
+    }
+
+    case 'nearby:visibility': {
+      const discoverable = Boolean(isObjectRecord(payload) && payload.discoverable);
+      return {
+        roomId,
+        summary: `Nearby visibility ${discoverable ? 'enabled' : 'disabled'} for ${roomLabel}`,
+        meta: { discoverable },
+      };
+    }
+
+    case 'nearby:join':
+      return {
+        roomId,
+        summary: roomId
+          ? `Nearby join room ${roomId}`
+          : 'Nearby join room (invalid roomId)',
+      };
 
     case 'peer:joined':
       return {
