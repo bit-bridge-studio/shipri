@@ -4,6 +4,7 @@ export const ROOM_AUTH_HKDF_SALT = 'shipri-room-auth-salt-v1';
 export const ROOM_AUTH_HKDF_INFO = 'shipri-room-auth-v1';
 
 const CANONICAL_ROOM_ID_PATTERN = /^[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{5}$/;
+const RESERVED_ROOM_IDS = new Set(['READY']);
 const TERMINAL_AUTH_ERROR_CODES = new Set([
   'UNAUTHORIZED',
   'ROOM_NOT_FOUND',
@@ -95,12 +96,16 @@ export function buildRoomShareUrl({ origin, roomId, masterKeyBase64Url }) {
     throw new TypeError('Origin must be a canonical HTTP(S) origin only.');
   }
 
-  if (typeof roomId !== 'string' || !CANONICAL_ROOM_ID_PATTERN.test(roomId)) {
+  if (
+    typeof roomId !== 'string' ||
+    !CANONICAL_ROOM_ID_PATTERN.test(roomId) ||
+    RESERVED_ROOM_IDS.has(roomId)
+  ) {
     throw new TypeError('Expected a canonical roomId matching [23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{5}.');
   }
 
   if (masterKeyBase64Url === undefined) {
-    return `${parsedOrigin.origin}/room/${roomId}`;
+    return `${parsedOrigin.origin}/${roomId}`;
   }
 
   const decodedKey = decodeBase64Url(masterKeyBase64Url);
@@ -108,7 +113,7 @@ export function buildRoomShareUrl({ origin, roomId, masterKeyBase64Url }) {
     throw new TypeError('Master key must decode to exactly 32 bytes.');
   }
 
-  return `${parsedOrigin.origin}/room/${roomId}#key=${masterKeyBase64Url}`;
+  return `${parsedOrigin.origin}/${roomId}#key=${masterKeyBase64Url}`;
 }
 
 /**
