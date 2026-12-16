@@ -74,10 +74,12 @@ export function createProductionRoomConnection(options = {}) {
   const handshake = createHybridPqSession();
   let pendingPeer = null;
   let handshakeTimer;
+  let safetyFingerprint = null;
 
   function resetHandshake() {
     clearTimeout(handshakeTimer);
     pendingPeer = null;
+    safetyFingerprint = null;
     handshake.clear();
   }
 
@@ -94,6 +96,7 @@ export function createProductionRoomConnection(options = {}) {
       return;
     }
     pendingPeer = { roomId, ecdhPublicKeyJwk, creator, earlyControls: [] };
+    safetyFingerprint = null;
     handshakeTimer = setTimeout(failHandshake, 15000);
     if (creator) {
       const { scheme, mlKemPublicKey } = handshake.getBundle();
@@ -115,6 +118,7 @@ export function createProductionRoomConnection(options = {}) {
       clearTimeout(handshakeTimer);
       handshake.clear();
       if (!bound.ok) return failHandshake();
+      safetyFingerprint = result.safetyFingerprint ?? null;
       if (!peer.creator) {
         signalingClient.emitRaw('room:kem', {
           roomId, scheme, mlKemCipherText: result.bundle.mlKemCipherText, proof: result.proof,
@@ -166,6 +170,7 @@ export function createProductionRoomConnection(options = {}) {
       memberId: activeSession?.memberId ?? null,
       remoteMemberId,
       peerReady,
+      safetyFingerprint: activeSession ? safetyFingerprint : null,
       hasShareUrl: Boolean(shareUrl),
       lastError: lastError ? { ...lastError } : null,
     };
@@ -205,6 +210,9 @@ export function createProductionRoomConnection(options = {}) {
     };
     lastError = safeError;
     keyLifecycle.handleTerminalRoomError(safeError.code);
+    if (!keyLifecycle.getActiveSession()) {
+      safetyFingerprint = null;
+    }
     if (typeof onError === 'function') {
       onError({ ...safeError });
     }
