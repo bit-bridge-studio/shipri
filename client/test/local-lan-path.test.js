@@ -89,6 +89,56 @@ describe('Local LAN P2P path indicator & candidate-pair classification (#139)', 
       relayed: false,
     });
 
+    // transport.selectedCandidatePairId takes precedence over a secondary succeeded srflx pair
+    const multiPairReport = createStatsReport([
+      [
+        'transport-1',
+        {
+          id: 'transport-1',
+          type: 'transport',
+          selectedCandidatePairId: 'pair-host-active',
+        },
+      ],
+      [
+        'pair-host-active',
+        {
+          id: 'pair-host-active',
+          type: 'candidate-pair',
+          nominated: true,
+          state: 'succeeded',
+          localCandidateId: 'loc-host-active',
+          remoteCandidateId: 'rem-host-active',
+        },
+      ],
+      [
+        'pair-srflx-secondary',
+        {
+          id: 'pair-srflx-secondary',
+          type: 'candidate-pair',
+          nominated: true,
+          state: 'succeeded',
+          localCandidateId: 'loc-srflx-sec',
+          remoteCandidateId: 'rem-host-active',
+        },
+      ],
+      [
+        'loc-host-active',
+        { id: 'loc-host-active', type: 'local-candidate', candidateType: 'host' },
+      ],
+      [
+        'rem-host-active',
+        { id: 'rem-host-active', type: 'remote-candidate', candidateType: 'host' },
+      ],
+      [
+        'loc-srflx-sec',
+        { id: 'loc-srflx-sec', type: 'local-candidate', candidateType: 'srflx' },
+      ],
+    ]);
+    expect(inspectSelectedPath(multiPairReport)).toEqual({
+      mode: 'local_lan',
+      relayed: false,
+    });
+
     // srflx <-> host -> direct
     const srflxHostReport = createStatsReport([
       [
@@ -432,6 +482,438 @@ describe('Local LAN P2P path indicator & candidate-pair classification (#139)', 
       mode: 'relay',
       relayed: true,
     });
+
+    manager.dispose();
+    signalingClient.dispose();
+  });
+
+  it('refreshes selectedPath when RTCIceTransport emits selectedcandidatepairchange and cleans up listener on dispose', async () => {
+    const baseFactory = createMockSocketFactory({ idPrefix: 'ice-pair-change' });
+    const signalingClient = createSignalingClient({
+      url: 'https://signal.example.test',
+      ioFactory: baseFactory,
+    });
+    signalingClient.connect();
+
+    const iceTransportListeners = new Set();
+    const fakeIceTransport = {
+      addEventListener(type, fn) {
+        if (type === 'selectedcandidatepairchange') {
+          iceTransportListeners.add(fn);
+        }
+      },
+      removeEventListener(type, fn) {
+        if (type === 'selectedcandidatepairchange') {
+          iceTransportListeners.delete(fn);
+        }
+      },
+      emitPairChange() {
+        for (const fn of [...iceTransportListeners]) {
+          fn();
+        }
+      },
+    };
+
+    const statsReports = [
+      createStatsReport([
+        [
+          'p-direct',
+          {
+            type: 'candidate-pair',
+            selected: true,
+            localCandidateId: 'l-srflx',
+            remoteCandidateId: 'r-host',
+          },
+        ],
+        ['l-srflx', { id: 'l-srflx', type: 'local-candidate', candidateType: 'srflx' }],
+        ['r-host', { id: 'r-host', type: 'remote-candidate', candidateType: 'host' }],
+      ]),
+      createStatsReport([
+        [
+          'transport-0',
+          {
+            id: 'transport-0',
+            type: 'transport',
+            selectedCandidatePairId: 'p-lan',
+          },
+        ],
+        [
+          'p-lan',
+          {
+            id: 'p-lan',
+            type: 'candidate-pair',
+            nominated: true,
+            state: 'succeeded',
+            localCandidateId: 'l-host',
+            remoteCandidateId: 'r-host-2',
+          },
+        ],
+        ['l-host', { id: 'l-host', type: 'local-candidate', candidateType: 'host' }],
+        ['r-host-2', { id: 'r-host-2', type: 'remote-candidate', candidateType: 'host' }],
+      ]),
+    ];
+
+    let statsCall = 0;
+    const fakePc = {
+      signalingState: 'stable',
+      iceGatheringState: 'complete',
+      iceConnectionState: 'new',
+      connectionState: 'new',
+      sctp: { transport: { iceTransport: fakeIceTransport } },
+      onicecandidate: null,
+      onicegatheringstatechange: null,
+      oniceconnectionstatechange: null,
+      onconnectionstatechange: null,
+      onsignalingstatechange: null,
+      ondatachannel: null,
+      createDataChannel(label) {
+        return {
+          label,
+          readyState: 'connecting',
+          close() {},
+          send() {},
+        };
+      },
+      async createOffer() {
+        return { type: 'offer', sdp: 'v=0\r\n' };
+      },
+      async setLocalDescription(desc) {
+        this.localDescription = desc;
+      },
+      async getStats() {
+        return statsReports[Math.min(statsCall++, statsReports.length - 1)];
+      },
+      close() {},
+    };
+
+    const manager = createPeerConnectionManager({
+      signalingClient,
+      peerConnectionFactory: () => fakePc,
+    });
+
+    const socket = baseFactory.lastSocket;
+    socket.simulateConnect();
+    const originalEmit = socket.emit.bind(socket);
+    socket.emit = (event, payload) => {
+      originalEmit(event, payload);
+      if (event === 'room:create') {
+        queueMicrotask(() => {
+          socket.simulateServerEvent('room:created', {
+            roomId: 'K26FC',
+            peerId: 'peer-a',
+            negotiationDuty: 'offerer',
+          });
+        });
+      } else if (event === 'ice:get') {
+        queueMicrotask(() => {
+          socket.simulateServerEvent('ice:credentials', {
+            roomId: payload.roomId,
+            iceServers: [{ urls: ['stun:stun.example.test:3478'] }],
+          });
+        });
+      }
+      return socket;
+    };
+
+    signalingClient.createRoom();
+    await new Promise((r) => setTimeout(r, 10));
+    socket.simulateServerEvent('peer:joined', {
+      roomId: 'K26FC',
+      peerId: 'peer-b',
+    });
+    await new Promise((r) => setTimeout(r, 20));
+
+    fakePc.iceConnectionState = 'connected';
+    fakePc.oniceconnectionstatechange?.();
+    await new Promise((r) => setTimeout(r, 10));
+    expect(manager.getState().selectedPath).toEqual({
+      mode: 'direct',
+      relayed: false,
+    });
+    expect(iceTransportListeners.size).toBe(1);
+
+    fakeIceTransport.emitPairChange();
+    await new Promise((r) => setTimeout(r, 10));
+    expect(manager.getState().selectedPath).toEqual({
+      mode: 'local_lan',
+      relayed: false,
+    });
+
+    manager.dispose();
+    expect(iceTransportListeners.size).toBe(0);
+    signalingClient.dispose();
+  });
+
+  it('refreshes selectedPath from direct (prflx) to local_lan (host) after trickled remote ICE candidate arrival', async () => {
+    const baseFactory = createMockSocketFactory({ idPrefix: 'prflx-upgrade' });
+    const signalingClient = createSignalingClient({
+      url: 'https://signal.example.test',
+      ioFactory: baseFactory,
+    });
+    signalingClient.connect();
+
+    let remoteCandType = 'prflx';
+    const fakePc = {
+      signalingState: 'stable',
+      iceGatheringState: 'complete',
+      iceConnectionState: 'new',
+      connectionState: 'new',
+      onicecandidate: null,
+      onicegatheringstatechange: null,
+      oniceconnectionstatechange: null,
+      onconnectionstatechange: null,
+      onsignalingstatechange: null,
+      ondatachannel: null,
+      createDataChannel(label) {
+        return {
+          label,
+          readyState: 'connecting',
+          close() {},
+          send() {},
+        };
+      },
+      async createOffer() {
+        return { type: 'offer', sdp: 'v=0\r\n' };
+      },
+      async setLocalDescription(desc) {
+        this.localDescription = desc;
+      },
+      async setRemoteDescription() {},
+      async addIceCandidate() {
+        remoteCandType = 'host';
+      },
+      async getStats() {
+        return createStatsReport([
+          [
+            'transport-0',
+            {
+              id: 'transport-0',
+              type: 'transport',
+              selectedCandidatePairId: 'pair-same-id',
+            },
+          ],
+          [
+            'pair-same-id',
+            {
+              id: 'pair-same-id',
+              type: 'candidate-pair',
+              nominated: true,
+              state: 'succeeded',
+              localCandidateId: 'loc-host',
+              remoteCandidateId: 'rem-peer',
+            },
+          ],
+          ['loc-host', { id: 'loc-host', type: 'local-candidate', candidateType: 'host' }],
+          [
+            'rem-peer',
+            {
+              id: 'rem-peer',
+              type: 'remote-candidate',
+              candidateType: remoteCandType,
+            },
+          ],
+        ]);
+      },
+      close() {},
+    };
+
+    const manager = createPeerConnectionManager({
+      signalingClient,
+      peerConnectionFactory: () => fakePc,
+    });
+
+    const socket = baseFactory.lastSocket;
+    socket.simulateConnect();
+    const originalEmit = socket.emit.bind(socket);
+    socket.emit = (event, payload) => {
+      originalEmit(event, payload);
+      if (event === 'room:create') {
+        queueMicrotask(() => {
+          socket.simulateServerEvent('room:created', {
+            roomId: 'K26FC',
+            peerId: 'peer-a',
+            negotiationDuty: 'offerer',
+          });
+        });
+      } else if (event === 'ice:get') {
+        queueMicrotask(() => {
+          socket.simulateServerEvent('ice:credentials', {
+            roomId: payload.roomId,
+            iceServers: [{ urls: ['stun:stun.example.test:3478'] }],
+          });
+        });
+      }
+      return socket;
+    };
+
+    signalingClient.createRoom();
+    await new Promise((r) => setTimeout(r, 10));
+    socket.simulateServerEvent('peer:joined', {
+      roomId: 'K26FC',
+      peerId: 'peer-b',
+    });
+    await new Promise((r) => setTimeout(r, 20));
+
+    const currentGen = manager.getState().generation;
+    socket.simulateServerEvent('signal:receive', {
+      roomId: 'K26FC',
+      peerId: 'peer-b',
+      signalData: {
+        kind: 'sdp',
+        generation: currentGen,
+        description: { type: 'answer', sdp: 'v=0\r\n' },
+      },
+    });
+    await new Promise((r) => setTimeout(r, 10));
+
+    fakePc.iceConnectionState = 'connected';
+    fakePc.oniceconnectionstatechange?.();
+    await new Promise((r) => setTimeout(r, 10));
+    expect(manager.getState().selectedPath).toEqual({
+      mode: 'direct',
+      relayed: false,
+    });
+
+    socket.simulateServerEvent('signal:receive', {
+      roomId: 'K26FC',
+      peerId: 'peer-b',
+      signalData: {
+        kind: 'ice',
+        generation: currentGen,
+        candidate: { candidate: 'candidate:1 1 udp 2122260223 192.168.0.10 50000 typ host' },
+      },
+    });
+    await new Promise((r) => setTimeout(r, 15));
+    expect(manager.getState().selectedPath).toEqual({
+      mode: 'local_lan',
+      relayed: false,
+    });
+
+    manager.dispose();
+    signalingClient.dispose();
+  });
+
+  it('runs a single debounced settle refresh after stats cache lifetime to upgrade direct to local_lan without polling', async () => {
+    const baseFactory = createMockSocketFactory({ idPrefix: 'stats-settle' });
+    const signalingClient = createSignalingClient({
+      url: 'https://signal.example.test',
+      ioFactory: baseFactory,
+    });
+    signalingClient.connect();
+
+    let statsCallCount = 0;
+    const fakePc = {
+      signalingState: 'stable',
+      iceGatheringState: 'complete',
+      iceConnectionState: 'new',
+      connectionState: 'new',
+      onicecandidate: null,
+      onicegatheringstatechange: null,
+      oniceconnectionstatechange: null,
+      onconnectionstatechange: null,
+      onsignalingstatechange: null,
+      ondatachannel: null,
+      createDataChannel(label) {
+        return {
+          label,
+          readyState: 'connecting',
+          close() {},
+          send() {},
+        };
+      },
+      async createOffer() {
+        return { type: 'offer', sdp: 'v=0\r\n' };
+      },
+      async setLocalDescription(desc) {
+        this.localDescription = desc;
+      },
+      async getStats() {
+        statsCallCount += 1;
+        const candidateType = statsCallCount === 1 ? 'prflx' : 'host';
+        return createStatsReport([
+          [
+            'transport-0',
+            {
+              id: 'transport-0',
+              type: 'transport',
+              selectedCandidatePairId: 'pair-0',
+            },
+          ],
+          [
+            'pair-0',
+            {
+              id: 'pair-0',
+              type: 'candidate-pair',
+              nominated: true,
+              state: 'succeeded',
+              localCandidateId: 'loc-0',
+              remoteCandidateId: 'rem-0',
+            },
+          ],
+          ['loc-0', { id: 'loc-0', type: 'local-candidate', candidateType: 'host' }],
+          ['rem-0', { id: 'rem-0', type: 'remote-candidate', candidateType }],
+        ]);
+      },
+      close() {},
+    };
+
+    const manager = createPeerConnectionManager({
+      signalingClient,
+      peerConnectionFactory: () => fakePc,
+      pathStatsSettleDelayMs: 25,
+    });
+
+    const socket = baseFactory.lastSocket;
+    socket.simulateConnect();
+    const originalEmit = socket.emit.bind(socket);
+    socket.emit = (event, payload) => {
+      originalEmit(event, payload);
+      if (event === 'room:create') {
+        queueMicrotask(() => {
+          socket.simulateServerEvent('room:created', {
+            roomId: 'K26FC',
+            peerId: 'peer-a',
+            negotiationDuty: 'offerer',
+          });
+        });
+      } else if (event === 'ice:get') {
+        queueMicrotask(() => {
+          socket.simulateServerEvent('ice:credentials', {
+            roomId: payload.roomId,
+            iceServers: [{ urls: ['stun:stun.example.test:3478'] }],
+          });
+        });
+      }
+      return socket;
+    };
+
+    signalingClient.createRoom();
+    await new Promise((r) => setTimeout(r, 10));
+    socket.simulateServerEvent('peer:joined', {
+      roomId: 'K26FC',
+      peerId: 'peer-b',
+    });
+    await new Promise((r) => setTimeout(r, 20));
+
+    fakePc.iceConnectionState = 'connected';
+    fakePc.oniceconnectionstatechange?.();
+    await new Promise((r) => setTimeout(r, 5));
+    expect(statsCallCount).toBe(1);
+    expect(manager.getState().selectedPath).toEqual({
+      mode: 'direct',
+      relayed: false,
+    });
+
+    await new Promise((r) => setTimeout(r, 40));
+    expect(statsCallCount).toBe(2);
+    expect(manager.getState().selectedPath).toEqual({
+      mode: 'local_lan',
+      relayed: false,
+    });
+
+    // Wait longer to ensure it does not poll after settling
+    await new Promise((r) => setTimeout(r, 45));
+    expect(statsCallCount).toBe(2);
 
     manager.dispose();
     signalingClient.dispose();
