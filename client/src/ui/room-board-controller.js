@@ -922,7 +922,7 @@ export function createRoomBoardController({
     qrVisible = false;
 
     const normalized = typeof rawRoomId === 'string' ? rawRoomId.trim().toUpperCase() : '';
-    if (!CANONICAL_ROOM_ID_PATTERN.test(normalized)) {
+    if (!CANONICAL_ROOM_ID_PATTERN.test(normalized) || RESERVED_ROOM_IDS.has(normalized)) {
       const invalidError = {
         ok: false,
         code: 'INVALID_ROOM_ID',
