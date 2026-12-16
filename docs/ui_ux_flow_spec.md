@@ -22,7 +22,7 @@ The joining peer opens the clean link or enters the five-character code. Entry t
 
 The main screen contains:
 
-* room connection state (`waiting_for_peer`, `connected`, `reconnecting`) and direct vs. relayed (`TURN`) indicator with relay bandwidth notice when relayed;
+* room connection state (`waiting_for_peer`, `connected`, `reconnecting`), direct vs. relayed (`TURN`) indicator with relay bandwidth notice when relayed, and a compact non-blocking E2EE safety fingerprint pill (`client/src/crypto/safety-fingerprint.js`) rendered in the room header once `peerReady` is active (with an accessible toggleable verification popover explaining out-of-band comparison, clearing immediately on peer disconnect, leave, or rekey);
 * copy-link and offline browser QR controls (`client/src/ui/qr-code.js`, `client/src/ui/RoomBoardApp.jsx`, `client/src/ui/room-board-controller.js`) copying or encoding the clean `/room/<CODE>` URL locally on demand;
 * room entry controls supporting either canonical `K7M9P` room IDs or clean invite URLs without `#key=` (`parseRoomEntryInput`);
 * a keyboard-accessible drag-and-drop dropzone (`tabIndex={0}`, `Enter`/`Space`) and file picker available to either peer at any time;
