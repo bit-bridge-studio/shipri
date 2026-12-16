@@ -80,7 +80,7 @@ describe('production room authorization lifecycle (ticket [43])', () => {
 
     const parsed = new URL(shareUrl);
     expect(parsed.origin).toBe('https://shipri.app');
-    expect(parsed.pathname).toBe('/room/K32X3');
+    expect(parsed.pathname).toBe('/K32X3');
     expect(parsed.search).toBe('');
     expect(parsed.hash).toBe(`#key=${masterKey}`);
     expect(parsed.pathname).not.toContain(masterKey);
@@ -102,6 +102,12 @@ describe('production room authorization lifecycle (ticket [43])', () => {
         masterKeyBase64Url: masterKey,
       }),
     ).toThrow();
+    expect(() =>
+      buildRoomShareUrl({
+        origin: 'https://shipri.app',
+        roomId: 'READY',
+      }),
+    ).toThrow(TypeError);
     expect(() =>
       buildRoomShareUrl({
         origin: 'https://shipri.app',

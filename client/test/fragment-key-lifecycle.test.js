@@ -48,7 +48,7 @@ describe('URL fragment key lifecycle (ticket [44])', () => {
       masterKeyBase64Url: first.masterKeyBase64Url,
     });
     expect(shareUrl).toBe(
-      `https://shipri.app/room/K28KD#key=${first.masterKeyBase64Url}`,
+      `https://shipri.app/K28KD#key=${first.masterKeyBase64Url}`,
     );
   });
 
@@ -56,7 +56,7 @@ describe('URL fragment key lifecycle (ticket [44])', () => {
     const { masterKeyBase64Url, masterKeyBytes } = generateMasterKey();
     const locationObj = {
       origin: 'https://shipri.app',
-      pathname: '/room/K28KD',
+      pathname: '/K28KD',
       search: '',
       hash: `#key=${masterKeyBase64Url}`,
     };
@@ -75,7 +75,7 @@ describe('URL fragment key lifecycle (ticket [44])', () => {
     expect(historyObj.replaceState).toHaveBeenCalledWith(
       null,
       '',
-      '/room/K28KD',
+      '/K28KD',
     );
     expect(locationObj.hash).toBe('');
   });
@@ -85,7 +85,7 @@ describe('URL fragment key lifecycle (ticket [44])', () => {
     const { masterKeyBase64Url } = generateMasterKey();
     const locationObj = {
       origin: 'https://shipri.app',
-      pathname: '/room/K39S3',
+      pathname: '/K39S3',
       search: '',
       hash: `#key=${masterKeyBase64Url}`,
     };
@@ -108,7 +108,7 @@ describe('URL fragment key lifecycle (ticket [44])', () => {
     expect(historyObj.replaceState).toHaveBeenCalledWith(
       null,
       '',
-      '/room/K39S3',
+      '/K39S3',
     );
     const storageKey = `${SESSION_STORAGE_PREFIX}K39S3`;
     expect(storage.setItem).toHaveBeenCalledWith(
@@ -166,7 +166,7 @@ describe('URL fragment key lifecycle (ticket [44])', () => {
     // Malformed fragment still strips URL and returns safe error without echoing secret
     const badLoc = {
       origin: 'https://shipri.app',
-      pathname: '/room/K2XYE',
+      pathname: '/K2XYE',
       search: '',
       hash: `#key=${malformedFragment}`,
     };
@@ -185,7 +185,7 @@ describe('URL fragment key lifecycle (ticket [44])', () => {
     expect(badHistory.replaceState).toHaveBeenCalledWith(
       null,
       '',
-      '/room/K2XYE',
+      '/K2XYE',
     );
     expect(JSON.stringify(badResult)).not.toContain(malformedFragment);
 
@@ -193,7 +193,7 @@ describe('URL fragment key lifecycle (ticket [44])', () => {
     const leakedKey = generateMasterKey().masterKeyBase64Url;
     const queryLoc = {
       origin: 'https://shipri.app',
-      pathname: '/room/K2XYE',
+      pathname: '/K2XYE',
       search: `?key=${leakedKey}`,
       hash: '',
     };
@@ -209,7 +209,7 @@ describe('URL fragment key lifecycle (ticket [44])', () => {
     // Missing key when neither fragment nor sessionStorage exists
     const emptyLoc = {
       origin: 'https://shipri.app',
-      pathname: '/room/K2XYE',
+      pathname: '/K2XYE',
       search: '',
       hash: '',
     };

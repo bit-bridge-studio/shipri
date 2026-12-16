@@ -82,7 +82,7 @@ describe('createInitialPrototypeState', () => {
 
     const sanitizedInvalid = createInitialPrototypeState({
       connectionStatus: 'unexpected-status',
-      roomId: 'https://shipri.app/room/K32X3#key=leakKey',
+      roomId: 'https://shipri.app/K32X3#key=leakKey',
       peerState: 'bogus',
       negotiationDuty: 'sender',
     });
@@ -335,7 +335,7 @@ describe('appendSanitizedLogEntry and sanitizeLogEntry', () => {
       event: 'diagnostic:note',
       timestamp: '2026-11-18T15:01:03.000Z',
       summary:
-        'Share https://shipri.app/room/K32X3#key=masterFragmentKey99 Authorization: Bearer eyJhbGciOiJIUzI1NiJ9.eyJyb29tIjoic2hpcC04M2ExIn0.sigSecret v=0\r\na=ice-pwd:rawSummaryPwd',
+        'Share https://shipri.app/K32X3#key=masterFragmentKey99 Authorization: Bearer eyJhbGciOiJIUzI1NiJ9.eyJyb29tIjoic2hpcC04M2ExIn0.sigSecret v=0\r\na=ice-pwd:rawSummaryPwd',
       sdp: 'v=0\r\na=ice-pwd:extraFieldSecret',
       credential: 'extraCredentialSecret',
     });

@@ -277,7 +277,7 @@ describe('production equal-peer WebRTC connection (ticket [48])', () => {
     const creatorPublicKeyJwk = socketA.emittedEvents.find((entry) => entry.event === 'room:create').args[0].creatorPublicKeyJwk;
     expect(creatorPublicKeyJwk.d).toBeUndefined();
     socketA.simulateServerEvent('room:created', { roomId: 'K7M9P', peerId: 'peer-a', negotiationDuty: 'offerer' });
-    expect(connA.getShareUrl()).toBe('https://shipri.app/room/K7M9P');
+    expect(connA.getShareUrl()).toBe('https://shipri.app/K7M9P');
 
     clientB.connect();
     await connB.joinRoom('K7M9P');
@@ -395,7 +395,7 @@ describe('production equal-peer WebRTC connection (ticket [48])', () => {
     await flushAll();
 
     const shareUrl = connA.getShareUrl();
-    expect(shareUrl).toMatch(/^https:\/\/shipri\.app\/room\/[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{5}#key=[A-Za-z0-9_-]{43}$/);
+    expect(shareUrl).toMatch(/^https:\/\/shipri\.app\/[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{5}#key=[A-Za-z0-9_-]{43}$/);
     const parsedShare = new URL(shareUrl);
     const roomId = connA.getState().roomId;
     expect(storageA.size()).toBe(1);
