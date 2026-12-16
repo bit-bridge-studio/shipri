@@ -7,12 +7,14 @@ Shipri presents a two-peer room with an encrypted shared file board (`FF-0`). Th
 ## 1. Room Entry & Key Lifecycle
 
 ### Create room
-The creating peer generates ephemeral ECDH P-256 and ML-KEM-768 keypairs and sends only `creatorPublicKeyJwk` through `room:create`. The waiting room displays a clean share URL (`https://shipri.app/room/K7M9P`) and an offline QR code. No room master key exists until a second peer joins.
+The creating peer generates ephemeral ECDH P-256 and ML-KEM-768 keypairs and sends only `creatorPublicKeyJwk` through `room:create`. The waiting room displays a clean share URL (`https://shipri.app/K7M9P`) and an offline QR code. No room master key exists until a second peer joins.
 
 ### Join room
 The joining peer opens the clean link or enters the five-character code. Entry trims whitespace and uppercases the code. The browser generates its own ephemeral ECDH P-256 keypair and sends only `joinerPublicKeyJwk` through `room:join`. After the hybrid ML-KEM-768 exchange, both peers derive the same 32-byte room master key locally with HKDF-SHA256 (`salt: roomId`, `info: "shipri-hybrid-p256-mlkem768-v1"`) and enter the encrypted room without a key fragment or prompt.
 
 * Creator and joiner labels and `offerer`/`answerer` negotiation duties are never shown as transfer roles.
+* Entering or creating a room synchronizes the browser address bar to `/<CODE>` via `history.replaceState` without storing key material in the URL; leaving a room or encountering a terminal room error (`ROOM_NOT_FOUND`, `UNAUTHORIZED`, `ROOM_FULL`) resets the address bar to `/`.
+* On page reload, an active `/<CODE>` path attempts automatic rejoin (retrying transient `SERVER_BUSY` responses while a remaining peer finishes `room:rekey`), whereas an expired solo waiting room surfaces the not-found alert and resets the URL to `/` to prevent reload loops.
 * Leaving the room (`room:leave`), resetting the session, or encountering a terminal room error (`ROOM_NOT_FOUND`, `UNAUTHORIZED`, `ROOM_FULL`) immediately clears the room key from memory and `sessionStorage`.
 * When a peer leaves, the waiting creator clears the old key, generates a fresh ephemeral keypair, and sends `room:rekey` before admitting a replacement peer.
 
@@ -23,7 +25,7 @@ The joining peer opens the clean link or enters the five-character code. Entry t
 The main screen contains:
 
 * room connection state (`waiting_for_peer`, `connected`, `reconnecting`), direct vs. relayed (`TURN`) indicator with relay bandwidth notice when relayed, and a compact non-blocking E2EE safety fingerprint pill (`client/src/crypto/safety-fingerprint.js`) rendered in the room header once `peerReady` is active (with an accessible toggleable verification popover explaining out-of-band comparison, clearing immediately on peer disconnect, leave, or rekey);
-* copy-link and offline browser QR controls (`client/src/ui/qr-code.js`, `client/src/ui/RoomBoardApp.jsx`, `client/src/ui/room-board-controller.js`) copying or encoding the clean `/room/<CODE>` URL locally on demand;
+* copy-link and offline browser QR controls (`client/src/ui/qr-code.js`, `client/src/ui/RoomBoardApp.jsx`, `client/src/ui/room-board-controller.js`) copying or encoding the clean `/<CODE>` URL locally on demand;
 * room entry controls supporting either canonical `K7M9P` room IDs or clean invite URLs without `#key=` (`parseRoomEntryInput`);
 * a keyboard-accessible drag-and-drop dropzone (`tabIndex={0}`, `Enter`/`Space`) and file picker available to either peer at any time;
 * cards for local files (`Shared by you`) with `Remove` action;
