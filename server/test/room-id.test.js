@@ -78,16 +78,27 @@ describe('room ID generation and validation', () => {
     expect(customRandomBytes).toHaveBeenCalledWith(5);
   });
 
-  test('allocateUniqueRoomId retries colliding IDs and returns the first unused ID', () => {
+  test('allocateUniqueRoomId retries colliding and reserved IDs and returns the first unused ID', () => {
     const activeRooms = new Map([['K3CPC', {}], ['K3GXV', {}]]);
     const createId = vi
       .fn()
+      .mockReturnValueOnce('READY')
       .mockReturnValueOnce('K3CPC')
       .mockReturnValueOnce('K3GXV')
       .mockReturnValueOnce('K32X3');
 
     expect(allocateUniqueRoomId(activeRooms, createId)).toBe('K32X3');
-    expect(createId).toHaveBeenCalledTimes(3);
+    expect(createId).toHaveBeenCalledTimes(4);
+  });
+
+  test('generateRoomId skips reserved room ID READY', () => {
+    const customRandomBytes = vi
+      .fn()
+      .mockReturnValueOnce(Buffer.from([23, 12, 8, 11, 30]))
+      .mockReturnValueOnce(Buffer.from([0, 1, 31, 32, 255]));
+
+    expect(generateRoomId(customRandomBytes)).toBe('23Z2Z');
+    expect(customRandomBytes).toHaveBeenCalledTimes(2);
   });
 
   test.each(['22222', 'K7M9P', 'ZZZZZ'])(
@@ -116,6 +127,7 @@ describe('room ID generation and validation', () => {
     'k7m9p',
     'K7M9',
     'K7M9P2',
+    'READY',
   ])('isValidRoomId returns false for malformed value %j', (roomId) => {
     expect(isValidRoomId(roomId)).toBe(false);
   });
