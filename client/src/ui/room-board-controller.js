@@ -208,6 +208,9 @@ export function createInitialRoomBoardUiState(overrides = {}) {
     roomId: null,
     peerReady: false,
     safetyFingerprint: null,
+    canToggleNearbyVisibility: false,
+    nearbyDiscoverable: false,
+    nearbyRooms: [],
     remoteSyncState: 'empty',
     hasShareUrl: Boolean(overrides.hasShareUrl ?? overrides.shareUrl),
     qrVisible: false,
@@ -430,6 +433,9 @@ export function createRoomBoardController({
       safetyFingerprint: connState.peerReady
         ? (connState.safetyFingerprint ?? null)
         : null,
+      canToggleNearbyVisibility: Boolean(connState.canToggleNearbyVisibility),
+      nearbyDiscoverable: Boolean(connState.nearbyDiscoverable),
+      nearbyRooms: Array.isArray(connState.nearbyRooms) ? connState.nearbyRooms : [],
       remoteSyncState: remoteBoard ? remoteBoard.getSyncState() : 'empty',
       hasShareUrl: Boolean(activeShareUrl),
       qrVisible: Boolean(effectiveRoomId && qrVisible),
@@ -777,6 +783,53 @@ export function createRoomBoardController({
     return result;
   }
 
+  async function joinNearbyRoom(rawRoomId) {
+    if (disposed) {
+      return { ok: false, code: 'DISPOSED' };
+    }
+    errorBanner = null;
+    qrVisible = false;
+
+    const normalized = typeof rawRoomId === 'string' ? rawRoomId.trim().toUpperCase() : '';
+    if (!CANONICAL_ROOM_ID_PATTERN.test(normalized)) {
+      const invalidError = {
+        ok: false,
+        code: 'INVALID_ROOM_ID',
+        message: ERROR_COPY.INVALID_ROOM_ID.message,
+      };
+      errorBanner = formatErrorCopy(invalidError);
+      notifyListeners();
+      return invalidError;
+    }
+
+    const result = await roomConnection.joinNearbyRoom(normalized);
+    if (result?.ok === false) {
+      errorBanner = formatErrorCopy(result);
+    }
+    notifyListeners();
+    return result;
+  }
+
+  function setNearbyVisibility(discoverable) {
+    if (disposed) {
+      return { ok: false, code: 'DISPOSED' };
+    }
+    errorBanner = null;
+    const result = roomConnection.setNearbyVisibility(discoverable);
+    if (result?.ok === false) {
+      errorBanner = formatErrorCopy(result);
+    }
+    notifyListeners();
+    return result;
+  }
+
+  function refreshNearbyRooms() {
+    if (disposed) {
+      return false;
+    }
+    return roomConnection.refreshNearbyRooms();
+  }
+
   function leaveRoom() {
     if (disposed) {
       return;
@@ -932,6 +985,9 @@ export function createRoomBoardController({
   return Object.freeze({
     createRoom,
     joinRoom,
+    joinNearbyRoom,
+    setNearbyVisibility,
+    refreshNearbyRooms,
     leaveRoom,
     copyShareLink,
     toggleQrCode,

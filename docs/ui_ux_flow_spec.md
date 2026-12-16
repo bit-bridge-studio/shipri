@@ -77,3 +77,12 @@ Each transfer row is keyed by `transferId` and displays:
 * Reconnection restores the encrypted board via `PEER_HELLO` + `BOARD_SYNC` and resumes eligible transfers via `RESUME_REQUEST` / `RESUME_ACCEPTED` with cryptographic epoch rotation from the last persisted chunk.
 * A failed, rejected, or cancelled transfer isolates its error state strictly to its own progress row.
 * Keyboard navigation, visible focus rings, ARIA live status announcements (`role="status"` / `aria-live="polite"`), and responsive mobile/desktop layouts are required for every board and transfer action.
+
+---
+
+## 6. Opt-In Local-Network Room Discovery (`Nearby` UI)
+
+* **Waiting Creator Toggle (`Visible on this network`)**: While waiting alone in an active hybrid room (`waiting_for_peer`), the room bar renders an accessible `role="switch"` toggle (`Visible on this network`) that defaults to `false`, alongside inline warning copy noting that anyone on the same network (including shared Wi-Fi or CGNAT) can join while enabled. Enabling the switch emits `nearby:visibility` with `{ roomId, discoverable: true, creatorPublicKeyJwk }`; disabling it or admitting a second peer (`peer:joined`) resets the switch to `false` automatically.
+* **Entry Screen List (`Rooms on this network`)**: While on the room entry screen (`!roomId`), if discoverable rooms exist in the user's network group (`nearby:list`), `RoomBoardApp` renders a `Rooms on this network` section displaying each sanitized 5-character `roomId` and a one-click `Join` button (with zero PIN prompts, modal dialogs, or secondary creator approval prompts). When empty, the section stays hidden.
+* **One-Click Hybrid Key Agreement**: Clicking `Join` generates ephemeral client keys, emits `nearby:join` with `joinerPublicKeyJwk`, completes the hybrid P-256 + ML-KEM-768 handshake automatically, and enters the encrypted shared board directly.
+* **Share Link & QR Priority**: Existing `Copy Share Link` and `Show QR Code` controls remain primary in the room header for cross-network, VPN, or client-isolated Wi-Fi sessions.

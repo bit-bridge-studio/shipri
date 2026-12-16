@@ -697,7 +697,7 @@ The backend stores no file-board or transfer state.
 ## 6. Planned Post-MVP Enhancement: Opt-In Local-Network Room Discovery (`Nearby`)
 
 > [!NOTE]
-> **Status: Signaling implemented, UI pending** - Nearby discovery and public-key relay are available on the server. The current browser room flow uses automatic hybrid key agreement; the Nearby list and toggle are tracked separately.
+> **Status: Implemented (Signaling & UI)** - Opt-in local-network discovery signaling (`nearby:list`, `nearby:visibility`, `nearby:join`), waiting-creator toggle, and one-click Nearby entry list are implemented alongside the hybrid P-256 + ML-KEM-768 handshake.
 
 Because browsers have no general access to mDNS or LAN UDP broadcast from web origins, devices behind the same home or office router can discover opted-in waiting rooms through the signaling server using privacy-preserving ephemeral network grouping.
 
