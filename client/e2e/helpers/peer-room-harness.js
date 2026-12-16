@@ -187,6 +187,28 @@ async function applyForcedTurnInitScript(context) {
   });
 }
 
+async function applyHostOnlyLanInitScript(context) {
+  await context.addInitScript(() => {
+    const OriginalRTCPeerConnection = window.RTCPeerConnection;
+    if (typeof OriginalRTCPeerConnection !== 'function') {
+      return;
+    }
+    function HostOnlyLanRTCPeerConnection(config = {}, ...rest) {
+      const nextConfig =
+        config && typeof config === 'object'
+          ? { ...config, iceServers: [] }
+          : { iceServers: [] };
+      return new OriginalRTCPeerConnection(nextConfig, ...rest);
+    }
+    HostOnlyLanRTCPeerConnection.prototype = OriginalRTCPeerConnection.prototype;
+    if (typeof OriginalRTCPeerConnection.generateCertificate === 'function') {
+      HostOnlyLanRTCPeerConnection.generateCertificate =
+        OriginalRTCPeerConnection.generateCertificate.bind(OriginalRTCPeerConnection);
+    }
+    window.RTCPeerConnection = HostOnlyLanRTCPeerConnection;
+  });
+}
+
 /**
  * Starts an isolated local E2E peer-room environment comprising:
  * - ephemeral RFC 5389/5766 local STUN + HMAC-SHA1 TURN server
@@ -300,6 +322,9 @@ export async function startPeerRoomHarness({
     await installPersistenceStub(context, opts);
     if (opts.forceTurnRelay) {
       await applyForcedTurnInitScript(context);
+    }
+    if (opts.forceHostOnlyLan) {
+      await applyHostOnlyLanInitScript(context);
     }
     const page = await context.newPage();
     const consoleErrors = [];
