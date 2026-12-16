@@ -1102,6 +1102,124 @@ body {
   gap: 0.6rem;
 }
 
+.nearby-visibility-row {
+  flex: 1 0 100%;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.nearby-toggle-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.55rem;
+  padding: 0.42rem 0.78rem;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.05);
+  color: rgba(255, 255, 255, 0.92);
+  font-size: 0.85rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.nearby-toggle-btn--on {
+  border-color: rgba(0, 245, 212, 0.5);
+  background: rgba(0, 245, 212, 0.12);
+  color: #9bfef0;
+}
+
+.nearby-toggle-track {
+  position: relative;
+  width: 34px;
+  height: 18px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.2);
+  transition: background-color 0.15s ease;
+}
+
+.nearby-toggle-btn--on .nearby-toggle-track {
+  background: rgba(0, 245, 212, 0.65);
+}
+
+.nearby-toggle-thumb {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: #ffffff;
+  transition: transform 0.15s ease;
+}
+
+.nearby-toggle-btn--on .nearby-toggle-thumb {
+  transform: translateX(16px);
+}
+
+.nearby-visibility-hint {
+  margin: 0;
+  flex: 1 1 260px;
+  font-size: 0.82rem;
+  color: #f4d37d;
+}
+
+.nearby-list-section {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  padding-top: 0.85rem;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.nearby-list-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.45rem;
+}
+
+.nearby-list-title {
+  margin: 0;
+  font-size: 0.95rem;
+  font-weight: 600;
+}
+
+.nearby-room-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+  gap: 0.65rem;
+}
+
+.nearby-room-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.65rem 0.85rem;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+}
+
+.nearby-room-code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 0.98rem;
+  letter-spacing: 0.06em;
+}
+
+.nearby-join-btn {
+  padding: 0.4rem 0.85rem;
+  font-size: 0.84rem;
+}
+
 .qr-panel {
   display: flex;
   flex-wrap: wrap;
@@ -1321,5 +1439,9 @@ body {
   .transfer-controls {
     flex-direction: column;
     align-items: stretch;
+  }
+
+  .nearby-room-list {
+    grid-template-columns: 1fr;
   }
 }
