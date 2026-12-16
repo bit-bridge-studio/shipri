@@ -2,7 +2,7 @@
 
 Since Project Shipri is open-source, the codebase is public and subject to security audits by developers, security researchers, and potential adversaries. This document provides a vulnerability analysis and security guidelines to ensure the project remains secure and robust.
 
-The current browser room flow shares only clean `/room/<CODE>` links. Both peers derive the E2EE room key via ephemeral P-256 ECDH + ML-KEM-768, with public JWKs, KEM public key, ciphertext and a domain-separated confirmation relayed by signaling; the server never receives the private keys or derived master key. Code-only access is protected by the five-character code space, per-IP `room:join` throttling, and two-peer capacity. An active signaling MITM remains possible until peers compare a safety fingerprint. Legacy `#key=`/`authToken` controls below apply only to compatibility paths.
+The current browser room flow shares only clean `/room/<CODE>` links. Both peers derive the E2EE room key via ephemeral P-256 ECDH + ML-KEM-768, with public JWKs, KEM public key, ciphertext and a domain-separated confirmation relayed by signaling; the server never receives the private keys or derived master key. Code-only access is protected by the five-character code space, per-IP `room:join` throttling, and two-peer capacity. Peers can verify against an active signaling MITM by comparing the non-blocking 40-bit SHA-256 visual safety fingerprint displayed in the room header once connected. Legacy `#key=`/`authToken` controls below apply only to compatibility paths.
 
 ---
 
