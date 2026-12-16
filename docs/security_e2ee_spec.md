@@ -9,7 +9,7 @@ All binary-to-text fields in JSON schemas use unpadded `base64url` (`RFC 4648` S
 ## 1. Threat Model & Security Goals
 
 ### 1.1. Assumptions & Trust Boundaries
-* **Signaling Server**: Deemed **untrusted**. Passive observation of signaling does not reveal the hybrid-derived room key. An active signaling man-in-the-middle attack requires out-of-band fingerprint comparison (tracked separately).
+* **Signaling Server**: Deemed **untrusted**. Passive observation of signaling does not reveal the hybrid-derived room key. Against an active signaling man-in-the-middle attack, peers can compare the non-blocking visual safety fingerprint derived from the hybrid handshake transcript (Section `2.4`).
 * **Backend Exclusion Boundary**: Socket.IO and `server/` receive only public JWKs, ML-KEM public keys, ciphertexts and key confirmations for key agreement, never private keys, room master secrets, E2EE keys, shared file-board state, `FILE_ADVERTISE`/`FILE_REMOVE` payloads, plaintext file metadata, download requests, `FLOW_CREDIT`, transfer progress, or binary file chunks.
 * **Network Path**: Deemed **untrusted**. Standard WebRTC uses DTLS-SRTP for transport encryption; Shipri adds an independent application-level AES-256-GCM E2EE layer over both `shipri-control` and `shipri-binary`.
 * **Client Browsers (Room Peers)**: Deemed **trusted**. Code executing in both user browsers runs in secure, isolated browser sandboxes.
@@ -95,6 +95,23 @@ type FileId = Base64Url; // 16 random bytes (22 base64url chars)
 type TransferId = Base64Url; // 16 random bytes (22 base64url chars)
 type TransferDirection = `${MemberId}->${MemberId}`; // ownerMemberId->downloaderMemberId
 ```
+
+### 2.4. Non-Blocking Visual Safety Fingerprint (`shipri-sas-fingerprint-v1`)
+To allow optional out-of-band verification against active signaling or relay MITM substitution without blocking transfers, `client/src/crypto/safety-fingerprint.js` computes a deterministic 40-bit visual safety fingerprint once the hybrid P-256 + ML-KEM-768 handshake derives `masterKeyBytes`:
+
+1. **Transcript Inputs**:
+   * Domain tag: `shipri-sas-fingerprint-v1`
+   * Hybrid scheme: `hybrid-p256-mlkem768`
+   * Canonical 5-character `roomId`
+   * Canonically sorted creator/joiner ECDH P-256 public JWK coordinates (`${jwk.x}.${jwk.y}`)
+   * Creator `mlKemPublicKey` (`1184`-byte unpadded `base64url`) and joiner `mlKemCipherText` (`1088`-byte unpadded `base64url`)
+   * Derived 32-byte `masterKeyBytes`
+2. **Digest & Encoding**:
+   * The client hashes the UTF-8 newline-delimited header followed by the raw 32-byte `masterKeyBytes` via `crypto.subtle.digest('SHA-256', input)`, then zeroes the temporary input and digest buffers immediately.
+   * Bits `0..23` (digest bytes `0..2`) index 4 recognizable symbols from a frozen 64-symbol set (`SAFETY_FINGERPRINT_SYMBOLS`, 6 bits per symbol), and digest bytes `3..4` format as a 4-character uppercase hex code (e.g. `🦊 🌊 ⚡ 🔑 · E4A9`), yielding 40 bits (`2^40`) of collision resistance.
+3. **Lifecycle**:
+   * Computed on completion of `createHybridPqSession().complete(...)` and surfaced on `RoomBoardApp` only while `peerReady` is active.
+   * Cleared immediately on `peer:left`, `room:leave`, terminal error, or `dispose()`, and never logs raw public keys or `masterKeyBytes`.
 
 ---
 
