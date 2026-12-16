@@ -304,6 +304,11 @@ describe('production equal-peer WebRTC connection (ticket [48])', () => {
     await expect.poll(() => received).toEqual(['PEER_HELLO', 'BOARD_SYNC']);
     await expect.poll(() => connA.getMasterKeyBytes()).toEqual(connB.getMasterKeyBytes());
     expect(connA.getMasterKeyBytes()).toHaveLength(32);
+    const initialFingerprint = connA.getState().safetyFingerprint;
+    expect(initialFingerprint).toEqual(connB.getState().safetyFingerprint);
+    expect(initialFingerprint.scheme).toBe('hybrid-p256-mlkem768');
+    expect(initialFingerprint.symbols).toHaveLength(4);
+    expect(initialFingerprint.hexCode).toMatch(/^[0-9A-F]{4}$/);
     const fileId = generateFileId();
     const transferId = generateTransferId();
     const direction = formatTransferDirection(connA.getState().memberId, connB.getState().memberId);
@@ -325,6 +330,7 @@ describe('production equal-peer WebRTC connection (ticket [48])', () => {
     socketA.simulateServerEvent('peer:left', { roomId: 'K7M9P', peerId: 'peer-b', reason: 'leave' });
     await flushAll();
     expect(connA.getMasterKeyBytes()).toBeNull();
+    expect(connA.getState().safetyFingerprint).toBeNull();
     const rekeyPayload = socketA.emittedEvents.find((entry) => entry.event === 'room:rekey')?.args[0];
     expect(rekeyPayload.creatorPublicKeyJwk.d).toBeUndefined();
 
@@ -344,10 +350,15 @@ describe('production equal-peer WebRTC connection (ticket [48])', () => {
     await relayKem(socketA, socketC);
     await expect.poll(() => connA.getMasterKeyBytes()).toEqual(connC.getMasterKeyBytes());
     expect(connA.getMasterKeyBytes()).not.toEqual(oldKey);
+    expect(connA.getState().safetyFingerprint).toEqual(connC.getState().safetyFingerprint);
+    expect(connA.getState().safetyFingerprint.display).not.toBe(initialFingerprint.display);
+    connC.leaveRoom();
+    expect(connC.getState().safetyFingerprint).toBeNull();
     connC.dispose();
     clientC.dispose();
     connA.dispose();
     connB.dispose();
+    expect(connB.getState().safetyFingerprint).toBeNull();
     clientA.dispose();
     clientB.dispose();
   });
