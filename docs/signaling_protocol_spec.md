@@ -2,6 +2,23 @@
 
 The Socket.IO signaling server coordinates two browser peers and relays WebRTC negotiation data. It never receives file-board state, plaintext file metadata, file requests, file contents, or transfer progress.
 
+## Current Hybrid Room Handshake
+
+The production browser creates a room with `{ creatorPublicKeyJwk }`, where the JWK is a validated public P-256 key containing only `kty`, `crv`, `x`, and `y`. The joiner sends `{ roomId, joinerPublicKeyJwk }`. `room:joined` returns `creatorPublicKeyJwk` and `peer:joined` forwards `joinerPublicKeyJwk`. The server stores only the creator public JWK and never sees private keys or `masterKeyBytes`. Join rate limiting runs before payload validation and lookup. Room capacity remains two peers.
+
+For both manual and Nearby joins, peers combine the JWK received above with the following ordered `room:kem` messages. The server accepts one message per role per pair, only from live members of a two-peer keyless room, and forwards it only to the opposite socket. Binary fields are canonical unpadded base64url.
+
+```ts
+type KemOffer = { roomId: string; scheme: "hybrid-p256-mlkem768"; mlKemPublicKey: string }; // 1184 bytes
+type KemReply = { roomId: string; scheme: "hybrid-p256-mlkem768"; mlKemCipherText: string; proof: string }; // 1088 + 32 bytes
+```
+
+Only hybrid rooms support Nearby visibility and joining. Hiding a room does not discard its handshake key. A full room returns `ROOM_FULL` before the key-refresh check. Valid KEM messages refresh room activity. Each socket has a separate budget shared by `room:kem` and `room:rekey`, using the room join attempt and window settings. Excess attempts return `RATE_LIMITED`. While verifying the handshake the client buffers up to eight encrypted control messages (65,536 characters each), processes them in order, and aborts on overflow.
+
+The waiting peer sends the offer and checks the joiner's confirmation. Invalid exchanges or a 15-second timeout terminate the handshake without a classical fallback. Membership changes reset the exchange.
+
+After either peer leaves, the server clears the old creator public key and rejects replacement joins with `SERVER_BUSY` until the waiting creator sends `room:rekey { roomId, creatorPublicKeyJwk }`. Only that room's sole creator socket may rekey; the server replies `room:rekeyed { roomId }`. `signal:forward` and `ice:get` retain their membership checks. Legacy `authVerifier`/`authToken` payloads described below remain for compatibility with existing clients, while the current browser flow uses hybrid key agreement and clean `/room/<CODE>` links.
+
 ---
 
 ## 1. Canonical Peer Model
@@ -680,7 +697,7 @@ The backend stores no file-board or transfer state.
 ## 6. Planned Post-MVP Enhancement: Opt-In Local-Network Room Discovery (`Nearby`)
 
 > [!NOTE]
-> **Status: Planned / Post-MVP** - this extension is not part of the frozen v1 backend/client release. All v1 `room:create`, `room:join`, `authVerifier`, and `#key=` invariants remain unchanged.
+> **Status: Signaling implemented, UI pending** - Nearby discovery and public-key relay are available on the server. The current browser room flow uses automatic hybrid key agreement; the Nearby list and toggle are tracked separately.
 
 Because browsers have no general access to mDNS or LAN UDP broadcast from web origins, devices behind the same home or office router can discover opted-in waiting rooms through the signaling server using privacy-preserving ephemeral network grouping.
 

@@ -9,19 +9,25 @@ All binary-to-text fields in JSON schemas use unpadded `base64url` (`RFC 4648` S
 ## 1. Threat Model & Security Goals
 
 ### 1.1. Assumptions & Trust Boundaries
-* **Signaling Server**: Deemed **untrusted**. The system remains confidential and tamper-evident even if the signaling server is compromised or controlled by an adversary.
-* **Backend Exclusion Boundary**: Socket.IO and `server/` never receive, store, inspect, or log `#key=` fragments, master secrets, E2EE keys, shared file-board state, `FILE_ADVERTISE`/`FILE_REMOVE` payloads, plaintext file metadata, download requests, `FLOW_CREDIT`, transfer progress, or binary file chunks.
+* **Signaling Server**: Deemed **untrusted**. Passive observation of signaling does not reveal the hybrid-derived room key. An active signaling man-in-the-middle attack requires out-of-band fingerprint comparison (tracked separately).
+* **Backend Exclusion Boundary**: Socket.IO and `server/` receive only public JWKs, ML-KEM public keys, ciphertexts and key confirmations for key agreement, never private keys, room master secrets, E2EE keys, shared file-board state, `FILE_ADVERTISE`/`FILE_REMOVE` payloads, plaintext file metadata, download requests, `FLOW_CREDIT`, transfer progress, or binary file chunks.
 * **Network Path**: Deemed **untrusted**. Standard WebRTC uses DTLS-SRTP for transport encryption; Shipri adds an independent application-level AES-256-GCM E2EE layer over both `shipri-control` and `shipri-binary`.
 * **Client Browsers (Room Peers)**: Deemed **trusted**. Code executing in both user browsers runs in secure, isolated browser sandboxes.
 
 ### 1.2. Security Targets
-1. **Confidentiality**: Only the two authorized room peers possessing the URL-fragment master secret can decrypt file-board metadata, control messages, and file contents.
+1. **Confidentiality**: Only the two peers deriving the hybrid room master key can decrypt file-board metadata, control messages, and file contents against passive observers.
 2. **Integrity & Domain Binding**: Any tampering, replay across rooms/transfers/epochs, or header modification is detected immediately by AES-GCM authentication tags and fails closed on the affected message or transfer.
 3. **Zero Metadata Leakage**: Plaintext filename, size, MIME type, checksum, board membership, and transfer progress never enter Socket.IO, HTTP requests, URL paths/queries, or application logs.
 
 ---
 
-## 2. Key Generation, Distribution & Lifecycle (URL Fragment Method)
+## 2. Key Generation, Distribution & Lifecycle
+
+The current room flow uses a clean `/room/<CODE>` URL. The creator sends an ephemeral P-256 `creatorPublicKeyJwk` with `room:create`; the joiner sends an ephemeral P-256 `joinerPublicKeyJwk` with `room:join`. `room:joined` returns the creator key and `peer:joined` forwards the joiner key. The creator generates a fresh ML-KEM-768 keypair with `@noble/post-quantum`. The joiner encapsulates against its public key and returns the ciphertext via `room:kem`. Both browsers derive 32 bytes with HKDF-SHA256 over ECDH P-256 + ML-KEM-768 (32 bytes each, concatenated in that order), UTF-8 roomId salt and info `shipri-hybrid-p256-mlkem768-v1`. A separate 32-byte HKDF output with info `shipri-hybrid-p256-mlkem768-v1-joiner-confirmation` lets the creator detect implicit rejection of a tampered ciphertext. There is no ECDH-only fallback. The same key enters the existing per-file AES-256-GCM pipeline. Public JWKs are strictly validated and private JWK fields are rejected. Raw symmetric keys never cross signaling or appear in links and QR codes. After `peer:left`, the waiting creator wipes the old key, sends a new public key through `room:rekey`, and derives an independent key with the replacement peer.
+
+This hybrid scheme mitigates Harvest Now, Decrypt Later attacks against passively recorded traffic if classical ECDH is later broken and ML-KEM remains secure. It does not authenticate identities against active signaling substitution. ECDH private keys are non-extractable; the browser drops their references and wipes owned secret buffers after use. The active key stays in memory only and is wiped on disconnect, leave or disposal.
+
+The following URL-fragment method documents the legacy compatibility path. The production room UI uses the hybrid flow above.
 
 The fundamental pillar of Shipri's Zero-Knowledge architecture is that the 256-bit room master secret is **never transmitted to any server**, including our own.
 
@@ -196,18 +202,9 @@ function buildChunkIv(chunkIndex) {
 
 ---
 
-## 6. Planned Post-MVP Enhancement: Zero-Knowledge Pairing for Local-Network Discovery
+## 6. Nearby pairing
 
-> [!NOTE]
-> **Status: Planned / Post-MVP** - not active in the current v1 release. Preserves the core Zero-Knowledge boundary: `#key=` master secrets and E2EE room keys MUST NEVER traverse the signaling server.
-
-When two peers behind the same router pair through opt-in local-network discovery (`signaling_protocol_spec.md` Section `6`) instead of scanning a QR code or pasting `#key=...`, they establish an identical `32`-byte AES-256 master key automatically in the background using native Web Crypto `ECDH` (`P-256`) and `HKDF-SHA256` with zero third-party dependencies and zero PIN or approval steps:
-
-1. **Hard Invariant (`#key=` Never Sent Over Signaling)**: Both browsers generate fresh ephemeral ECDH `P-256` key pairs in memory (`crypto.subtle.generateKey`). The creator publishes `creatorPublicKeyJwk` when enabling `Visible on this network`, and the joining peer submits `joinerPublicKeyJwk` on click. Neither `#key=` nor plaintext file metadata/chunks ever touch the signaling server.
-2. **Automatic Ephemeral ECDH P-256 + HKDF-SHA256 Agreement**:
-   * Once `joinerPublicKeyJwk` reaches the creator, both peers compute the shared secret via `crypto.subtle.deriveBits` (`ECDH`, `P-256`) and pass it through `HKDF-SHA256` (`salt: roomId`, `info: "shipri-nearby-ecdh-v1"`) to obtain the exact `256`-bit `masterKeyBytes`.
-   * The existing v1 AES-256-GCM encrypted board (`PEER_HELLO`, `BOARD_SYNC`, `FILE_ADVERTISE`) and chunk encryption pipeline then run identically without further user action.
-3. **Explicit Security & Responsibility Boundary**: Because one-click `Nearby` omits out-of-band verification (`#key=`, PIN, or SAS), enabling `Visible on this network` is an intentional convenience choice for trusted networks (home/studio): it prevents passive eavesdropping and server log exposure, whereas untrusted networks or active-MITM threat models MUST keep discovery disabled (`false` by default) and use the `#key=` share link or offline QR code.
+Nearby uses the same hybrid exchange described above. Discovery is opt-in and does not establish peer identity. The standalone ECDH helper is not a production fallback.
 
 ---
 

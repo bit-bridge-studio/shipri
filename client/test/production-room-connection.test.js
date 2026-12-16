@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { encryptBinaryChunkFrame, decryptBinaryChunkFrame } from '../src/crypto/binary-framing.js';
 import { generateFileId } from '../src/crypto/board-metadata.js';
 import {
+  encryptControlMessage,
   formatTransferDirection,
   generateTransferId,
 } from '../src/crypto/control-codec.js';
@@ -65,6 +66,18 @@ function linkReliableChannels(chA, chB) {
       }
     },
   };
+}
+
+async function relayKem(creator, joiner, beforeReply) {
+  for (const [from, to] of [[creator, joiner], [joiner, creator]]) {
+    const findMessage = () => from.emittedEvents.find(entry => entry.event === 'room:kem' && !entry.delivered);
+    await expect.poll(findMessage).toBeDefined();
+    const message = findMessage();
+    if (from === joiner) await beforeReply?.();
+    message.delivered = true;
+    to.simulateServerEvent('room:kem', message.args[0]);
+    await flushAll();
+  }
 }
 
 async function flushAll(rounds = 32) {
@@ -192,6 +205,153 @@ function createFullAuthSignalingHarness() {
 }
 
 describe('production equal-peer WebRTC connection (ticket [48])', () => {
+  it('fails closed when signaling substitutes a malformed ECDH public key', async () => {
+    const ioFactory = createMockSocketFactory();
+    const client = createSignalingClient({ url: 'https://shipri.app', ioFactory });
+    const errors = [];
+    const conn = createProductionRoomConnection({
+      signalingClient: client,
+      peerConnectionFactory: createMockPeerConnectionFactory(),
+      storage: createMemoryStorage(),
+      locationObj: { origin: 'https://shipri.app', pathname: '/', hash: '' },
+      onError: (error) => errors.push(error),
+    });
+    client.connect();
+    await conn.joinRoom('K7M9P');
+    const socket = ioFactory.lastSocket;
+    socket.simulateServerEvent('room:joined', {
+      roomId: 'K7M9P', peerId: 'peer-b', negotiationDuty: 'answerer',
+      creatorPublicKeyJwk: { kty: 'EC', crv: 'P-256', x: 'bad', y: 'bad', d: 'secret' },
+    });
+    await flushAll();
+    expect(errors.some((error) => error.code === 'INVALID_KEY')).toBe(true);
+    expect(conn.getMasterKeyBytes()).toBeNull();
+    expect(socket.emittedEvents.some((entry) => entry.event === 'room:leave')).toBe(true);
+    conn.dispose();
+    client.dispose();
+  });
+
+  it.each(['leaveRoom', 'dispose'])('cancels rekey silently on %s', async (action) => {
+    const ioFactory = createMockSocketFactory();
+    const client = createSignalingClient({ url: 'https://shipri.app', ioFactory });
+    const errors = [];
+    const conn = createProductionRoomConnection({
+      signalingClient: client, peerConnectionFactory: createMockPeerConnectionFactory(),
+      locationObj: { origin: 'https://shipri.app', pathname: '/', hash: '' },
+      onError: error => errors.push(error),
+    });
+    client.connect();
+    await conn.createRoom();
+    const socket = ioFactory.lastSocket;
+    socket.simulateServerEvent('room:created', { roomId: 'K7M9P', peerId: 'peer-a', negotiationDuty: 'offerer' });
+    socket.simulateServerEvent('peer:left', { roomId: 'K7M9P', peerId: 'peer-b', reason: 'leave' });
+    conn[action]();
+    await flushAll();
+    expect(errors.some(error => error.code === 'INVALID_KEY')).toBe(false);
+    expect(socket.emittedEvents.some(entry => entry.event === 'room:rekey')).toBe(false);
+    conn.dispose();
+    client.dispose();
+  });
+
+  it('derives a shared key from public JWKs for a clean code link and rekeys after peer loss', async () => {
+    const ioFactory = createMockSocketFactory();
+    const clientA = createSignalingClient({ url: 'https://shipri.app', ioFactory });
+    const clientB = createSignalingClient({ url: 'https://shipri.app', ioFactory });
+    const received = [];
+    const connA = createProductionRoomConnection({
+      onControlMessage: message => received.push(message.type),
+      signalingClient: clientA,
+      peerConnectionFactory: createMockPeerConnectionFactory(),
+      storage: createMemoryStorage(),
+      locationObj: { origin: 'https://shipri.app', pathname: '/', hash: '' },
+    });
+    const connB = createProductionRoomConnection({
+      signalingClient: clientB,
+      peerConnectionFactory: createMockPeerConnectionFactory(),
+      storage: createMemoryStorage(),
+      locationObj: { origin: 'https://shipri.app', pathname: '/', hash: '' },
+    });
+    clientA.connect();
+    await connA.createRoom();
+    const socketA = ioFactory.calls[0].socket;
+    const creatorPublicKeyJwk = socketA.emittedEvents.find((entry) => entry.event === 'room:create').args[0].creatorPublicKeyJwk;
+    expect(creatorPublicKeyJwk.d).toBeUndefined();
+    socketA.simulateServerEvent('room:created', { roomId: 'K7M9P', peerId: 'peer-a', negotiationDuty: 'offerer' });
+    expect(connA.getShareUrl()).toBe('https://shipri.app/room/K7M9P');
+
+    clientB.connect();
+    await connB.joinRoom('K7M9P');
+    const socketB = ioFactory.calls[1].socket;
+    const joinerPublicKeyJwk = socketB.emittedEvents.find((entry) => entry.event === 'room:join').args[0].joinerPublicKeyJwk;
+    socketB.simulateServerEvent('room:joined', { roomId: 'K7M9P', peerId: 'peer-b', negotiationDuty: 'answerer', creatorPublicKeyJwk });
+    socketA.simulateServerEvent('peer:joined', { roomId: 'K7M9P', peerId: 'peer-b', joinerPublicKeyJwk });
+    socketA.simulateServerEvent('ice:credentials', {
+      roomId: 'K7M9P', iceServers: [{ urls: ['stun:stun.shipri.test:3478'] }],
+    });
+    await relayKem(socketA, socketB, async () => {
+      const channel = connA.getPeerManager().getChannel(PRODUCTION_CONTROL_CHANNEL_LABEL);
+      const memberId = connB.getState().memberId;
+      for (const message of [
+        { type: 'PEER_HELLO', payload: { memberId, protocolVersion: 1 } },
+        { type: 'BOARD_SYNC', payload: { files: [] } },
+      ]) {
+        const envelope = await encryptControlMessage({
+          masterKeyBytes: connB.getMasterKeyBytes(), roomId: 'K7M9P', senderMemberId: memberId, message,
+        });
+        channel.simulateMessage(JSON.stringify(envelope));
+      }
+    });
+    await expect.poll(() => received).toEqual(['PEER_HELLO', 'BOARD_SYNC']);
+    await expect.poll(() => connA.getMasterKeyBytes()).toEqual(connB.getMasterKeyBytes());
+    expect(connA.getMasterKeyBytes()).toHaveLength(32);
+    const fileId = generateFileId();
+    const transferId = generateTransferId();
+    const direction = formatTransferDirection(connA.getState().memberId, connB.getState().memberId);
+    const encrypted = await encryptBinaryChunkFrame({
+      masterKeyBytes: connA.getMasterKeyBytes(),
+      roomId: 'K7M9P', transferId, fileId, direction, epoch: 1, chunkIndex: 0,
+      plaintext: new Uint8Array([10, 20, 30]), isFinalChunk: true,
+    });
+    const decrypted = await decryptBinaryChunkFrame({
+      masterKeyBytes: connB.getMasterKeyBytes(),
+      roomId: 'K7M9P', expectedTransferId: transferId, expectedFileId: fileId,
+      expectedDirection: direction, expectedEpoch: 1, expectedChunkIndex: 0,
+      frameBuffer: encrypted,
+    });
+    expect(decrypted.ok).toBe(true);
+    expect(Array.from(new Uint8Array(decrypted.plaintext))).toEqual([10, 20, 30]);
+
+    const oldKey = connA.getMasterKeyBytes();
+    socketA.simulateServerEvent('peer:left', { roomId: 'K7M9P', peerId: 'peer-b', reason: 'leave' });
+    await flushAll();
+    expect(connA.getMasterKeyBytes()).toBeNull();
+    const rekeyPayload = socketA.emittedEvents.find((entry) => entry.event === 'room:rekey')?.args[0];
+    expect(rekeyPayload.creatorPublicKeyJwk.d).toBeUndefined();
+
+    const clientC = createSignalingClient({ url: 'https://shipri.app', ioFactory });
+    const connC = createProductionRoomConnection({
+      signalingClient: clientC,
+      peerConnectionFactory: createMockPeerConnectionFactory(),
+      storage: createMemoryStorage(),
+      locationObj: { origin: 'https://shipri.app', pathname: '/', hash: '' },
+    });
+    clientC.connect();
+    await connC.joinRoom('K7M9P');
+    const socketC = ioFactory.calls[2].socket;
+    const replacementJwk = socketC.emittedEvents.find((entry) => entry.event === 'room:join').args[0].joinerPublicKeyJwk;
+    socketC.simulateServerEvent('room:joined', { roomId: 'K7M9P', peerId: 'peer-c', negotiationDuty: 'answerer', creatorPublicKeyJwk: rekeyPayload.creatorPublicKeyJwk });
+    socketA.simulateServerEvent('peer:joined', { roomId: 'K7M9P', peerId: 'peer-c', joinerPublicKeyJwk: replacementJwk });
+    await relayKem(socketA, socketC);
+    await expect.poll(() => connA.getMasterKeyBytes()).toEqual(connC.getMasterKeyBytes());
+    expect(connA.getMasterKeyBytes()).not.toEqual(oldKey);
+    connC.dispose();
+    clientC.dispose();
+    connA.dispose();
+    connB.dispose();
+    clientA.dispose();
+    clientB.dispose();
+  });
+
   it('completes authorized room create/join, mutually authenticates channels, allows either peer to initiate control and binary traffic, and keeps secrets redacted', async () => {
     const ioFactory = createFullAuthSignalingHarness();
     const clientA = createSignalingClient({ url: 'https://shipri.app', ioFactory });
@@ -208,6 +368,7 @@ describe('production equal-peer WebRTC connection (ticket [48])', () => {
     const errorsB = [];
 
     const connA = createProductionRoomConnection({
+      legacyAuth: true,
       signalingClient: clientA,
       peerConnectionFactory: pcFactoryA,
       storage: storageA,
@@ -238,6 +399,7 @@ describe('production equal-peer WebRTC connection (ticket [48])', () => {
     const storageB = createMemoryStorage();
 
     const connB = createProductionRoomConnection({
+      legacyAuth: true,
       signalingClient: clientB,
       peerConnectionFactory: pcFactoryB,
       storage: storageB,
@@ -273,8 +435,8 @@ describe('production equal-peer WebRTC connection (ticket [48])', () => {
     await flushAll();
 
     // Mutual PEER_HELLO completes, making peerReady true on both sides
-    expect(connA.getState().peerReady).toBe(true);
-    expect(connB.getState().peerReady).toBe(true);
+    await expect.poll(() => connA.getState().peerReady).toBe(true);
+    await expect.poll(() => connB.getState().peerReady).toBe(true);
     expect(connA.getState().remoteMemberId).toBe(connB.getState().memberId);
     expect(connB.getState().remoteMemberId).toBe(connA.getState().memberId);
     expect(connA.getState().selectedPath).toEqual({ mode: 'relay', relayed: true });

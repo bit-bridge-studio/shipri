@@ -7,14 +7,14 @@ Shipri presents a two-peer room with an encrypted shared file board (`FF-0`). Th
 ## 1. Room Entry & Key Lifecycle
 
 ### Create room
-The creating peer generates a 256-bit CSPRNG master secret and persistent 16-byte `memberId`, derives the HKDF `shipri-room-auth-v1` `authVerifier`, creates the room via Socket.IO, caches `{ masterKeyBase64Url, memberId }` in tab-scoped `sessionStorage` keyed by `roomId`, displays the shareable URL (`https://shipri.app/room/K7M9P#key=...`) plus QR code, and enters the room board immediately.
+The creating peer generates ephemeral ECDH P-256 and ML-KEM-768 keypairs and sends only `creatorPublicKeyJwk` through `room:create`. The waiting room displays a clean share URL (`https://shipri.app/room/K7M9P`) and an offline QR code. No room master key exists until a second peer joins.
 
 ### Join room
-The joining peer opens the shared link or enters the five-character code. Manual code and path URL entry trim whitespace and uppercase the code. A shared link also supplies `#key=...` in the URL fragment, which the client immediately strips from the address bar via `window.history.replaceState(null, '', window.location.pathname)`. The client caches `{ masterKeyBase64Url, memberId }` in tab-scoped `sessionStorage` for same-tab reload recovery, derives `authToken` via HKDF `shipri-room-auth-v1`, joins via Socket.IO, and enters the same room board.
+The joining peer opens the clean link or enters the five-character code. Entry trims whitespace and uppercases the code. The browser generates its own ephemeral ECDH P-256 keypair and sends only `joinerPublicKeyJwk` through `room:join`. After the hybrid ML-KEM-768 exchange, both peers derive the same 32-byte room master key locally with HKDF-SHA256 (`salt: roomId`, `info: "shipri-hybrid-p256-mlkem768-v1"`) and enter the encrypted room without a key fragment or prompt.
 
 * Creator and joiner labels and `offerer`/`answerer` negotiation duties are never shown as transfer roles.
 * Leaving the room (`room:leave`), resetting the session, or encountering a terminal room error (`ROOM_NOT_FOUND`, `UNAUTHORIZED`, `ROOM_FULL`) immediately clears the room key from memory and `sessionStorage`.
-* Missing or malformed `#key=` values show clear recovery guidance without logging the fragment.
+* When a peer leaves, the waiting creator clears the old key, generates a fresh ephemeral keypair, and sends `room:rekey` before admitting a replacement peer.
 
 ---
 
@@ -23,8 +23,8 @@ The joining peer opens the shared link or enters the five-character code. Manual
 The main screen contains:
 
 * room connection state (`waiting_for_peer`, `connected`, `reconnecting`) and direct vs. relayed (`TURN`) indicator with relay bandwidth notice when relayed;
-* copy-link and offline browser QR controls (`client/src/ui/qr-code.js`, `client/src/ui/RoomBoardApp.jsx`, `client/src/ui/room-board-controller.js`) copying or encoding the full `#key=` URL locally on demand without exposing it in the visible address bar;
-* room entry controls supporting either canonical `K7M9P` room IDs or pasted invite URLs containing `#key=` (`parseRoomEntryInput`);
+* copy-link and offline browser QR controls (`client/src/ui/qr-code.js`, `client/src/ui/RoomBoardApp.jsx`, `client/src/ui/room-board-controller.js`) copying or encoding the clean `/room/<CODE>` URL locally on demand;
+* room entry controls supporting either canonical `K7M9P` room IDs or clean invite URLs without `#key=` (`parseRoomEntryInput`);
 * a keyboard-accessible drag-and-drop dropzone (`tabIndex={0}`, `Enter`/`Space`) and file picker available to either peer at any time;
 * cards for local files (`Shared by you`) with `Remove` action;
 * cards for decrypted remote files (`Available from peer`) with `Download` action and pre-evaluated browser capability/limit status;
@@ -73,7 +73,7 @@ Each transfer row is keyed by `transferId` and displays:
 ## 5. Connection, Reconnection & Failure States
 
 * When alone (`waiting_for_peer`), the room board stays usable for adding local files and displays `Waiting for another peer`.
-* When the remote peer disconnects (`peer:left`), remote file cards transition to `unavailable_reconnecting` and active/paused transfers enter `paused_reconnecting` for the 60-second grace window (`RECONNECT_BOARD_GRACE_MS = 60000`).
+* In legacy fragment-key rooms, when the remote peer disconnects (`peer:left`), remote file cards transition to `unavailable_reconnecting` and active/paused transfers enter `paused_reconnecting` for the 60-second grace window (`RECONNECT_BOARD_GRACE_MS = 60000`). In keyless hybrid rooms, both peers discard the old board and transfer state when the key is invalidated. The waiting creator rotates its ephemeral key; after reconnecting, peers share files again under the new key.
 * Reconnection restores the encrypted board via `PEER_HELLO` + `BOARD_SYNC` and resumes eligible transfers via `RESUME_REQUEST` / `RESUME_ACCEPTED` with cryptographic epoch rotation from the last persisted chunk.
 * A failed, rejected, or cancelled transfer isolates its error state strictly to its own progress row.
 * Keyboard navigation, visible focus rings, ARIA live status announcements (`role="status"` / `aria-live="polite"`), and responsive mobile/desktop layouts are required for every board and transfer action.

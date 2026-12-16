@@ -221,8 +221,8 @@ export default function RoomBoardApp({ controller, initialState } = {}) {
         <section className="board-entry" aria-label="Enter an encrypted room">
           <h2 className="board-section-title">Start or Join a Room</h2>
           <p className="board-section-note">
-            Encryption keys stay strictly inside the room invite fragment and
-            your browser memory. Neither peer holds a permanent sender or
+            Encryption keys are agreed between browsers and stay in browser
+            memory. Neither peer holds a permanent sender or
             receiver role.
           </p>
           <div className="board-entry-actions">
@@ -243,7 +243,7 @@ export default function RoomBoardApp({ controller, initialState } = {}) {
                 id="board-join-input"
                 type="text"
                 className="room-id-input"
-                placeholder="K7M9P or https://.../room/K7M9P#key=..."
+                placeholder="K7M9P or https://.../room/K7M9P"
                 value={joinInput}
                 onChange={(event) => setJoinInput(event.target.value)}
                 disabled={!isConnected}
@@ -325,8 +325,8 @@ export default function RoomBoardApp({ controller, initialState } = {}) {
               <div className="qr-panel-copy">
                 <strong>Offline Room Invite QR</strong>
                 <p>
-                  Generated locally in your browser so the room key fragment is
-                  never sent to external QR services.
+                  Generated locally in your browser. The room URL contains no
+                  encryption key and is never sent to an external QR service.
                 </p>
               </div>
             </section>

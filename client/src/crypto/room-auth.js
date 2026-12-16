@@ -77,7 +77,7 @@ export async function deriveRoomAuthCredentials(masterSecretBytes) {
  * Constructs a shareable room URL keeping the master secret strictly in the
  * URL fragment (#key=...) with zero secrets or authorization tokens in the
  * path or query string.
- * @param {{ origin: string, roomId: string, masterKeyBase64Url: string }} params
+ * @param {{ origin: string, roomId: string, masterKeyBase64Url?: string }} params
  */
 export function buildRoomShareUrl({ origin, roomId, masterKeyBase64Url }) {
   if (typeof origin !== 'string' || origin.trim() === '') {
@@ -97,6 +97,10 @@ export function buildRoomShareUrl({ origin, roomId, masterKeyBase64Url }) {
 
   if (typeof roomId !== 'string' || !CANONICAL_ROOM_ID_PATTERN.test(roomId)) {
     throw new TypeError('Expected a canonical roomId matching [23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{5}.');
+  }
+
+  if (masterKeyBase64Url === undefined) {
+    return `${parsedOrigin.origin}/room/${roomId}`;
   }
 
   const decodedKey = decodeBase64Url(masterKeyBase64Url);

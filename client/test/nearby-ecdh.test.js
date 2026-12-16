@@ -47,12 +47,10 @@ function createControlledSubtle() {
     hkdfGate,
     subtle: {
       async generateKey(...args) {
+        const gate = generateGate.nextDeferred;
+        generateGate.nextDeferred = null;
         const result = await realSubtle.generateKey(...args);
-        if (generateGate.nextDeferred) {
-          const gate = generateGate.nextDeferred;
-          generateGate.nextDeferred = null;
-          await gate.promise;
-        }
+        if (gate) await gate.promise;
         return result;
       },
       exportKey(...args) {

@@ -194,6 +194,21 @@ function createAuthRelaySocketFactory() {
 }
 
 describe('Accessible shared room-board UX (ticket [55])', () => {
+  it('renders a clean ECDH room invite and offline QR without a key fragment', () => {
+    const markup = renderToStaticMarkup(React.createElement(RoomBoardApp, {
+      initialState: createInitialRoomBoardUiState({
+        connectionStatus: 'connected',
+        roomId: 'K7M9P',
+        peerState: 'waiting_for_peer',
+        shareUrl: 'https://shipri.app/room/K7M9P',
+        qrVisible: true,
+      }),
+    }));
+    expect(markup).toContain('Copy Share Link');
+    expect(markup).toContain('Room invite QR code');
+    expect(markup).not.toContain('#key=');
+  });
+
   it('normalizes plain and URL room codes without accepting ambiguous characters', () => {
     expect(parseRoomEntryInput('  k7m9p  ', { origin: 'https://shipri.app' })).toEqual({
       ok: true,
@@ -401,6 +416,7 @@ describe('Accessible shared room-board UX (ticket [55])', () => {
     };
 
     const controllerA = createRoomBoardController({
+      legacyAuth: true,
       signalingClient: clientA,
       peerConnectionFactory: createMockPeerConnectionFactory(),
       storage: storageA,
@@ -413,6 +429,7 @@ describe('Accessible shared room-board UX (ticket [55])', () => {
     });
 
     const controllerB = createRoomBoardController({
+      legacyAuth: true,
       signalingClient: clientB,
       peerConnectionFactory: createMockPeerConnectionFactory(),
       storage: storageB,

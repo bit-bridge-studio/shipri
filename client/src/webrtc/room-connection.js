@@ -3,6 +3,8 @@ import {
   encryptControlMessage,
 } from '../crypto/control-codec.js';
 import { createFragmentKeyLifecycle } from '../crypto/fragment-key.js';
+import { sanitizeNearbyPublicKeyJwk } from '../crypto/nearby-ecdh.js';
+import { createHybridPqSession } from '../crypto/hybrid-pq-handshake.js';
 import {
   buildRoomShareUrl,
   createRoomAuthorizationSession,
@@ -50,6 +52,7 @@ export function createProductionRoomConnection(options = {}) {
     onPeerReady,
     onPeerLeft,
     onError,
+    legacyAuth = false,
   } = options;
 
   let disposed = false;
@@ -63,10 +66,72 @@ export function createProductionRoomConnection(options = {}) {
   let controlSendChain = Promise.resolve();
 
   const keyLifecycle = createFragmentKeyLifecycle({
-    storage,
+    storage: legacyAuth ? storage : null,
+    memoryOnly: !legacyAuth,
     locationObj,
     historyObj,
   });
+  const handshake = createHybridPqSession();
+  let pendingPeer = null;
+  let handshakeTimer;
+
+  function resetHandshake() {
+    clearTimeout(handshakeTimer);
+    pendingPeer = null;
+    handshake.clear();
+  }
+
+  function failHandshake() {
+    leaveRoom();
+    forwardError({ code: 'INVALID_KEY', message: 'Room key agreement failed.' });
+  }
+
+  function beginExchange(roomId, jwk, creator) {
+    if (legacyAuth || disposed || !handshake.getBundle()) return;
+    const ecdhPublicKeyJwk = sanitizeNearbyPublicKeyJwk(jwk);
+    if (!ecdhPublicKeyJwk || pendingPeer || authSession.getState().roomId !== roomId) {
+      failHandshake();
+      return;
+    }
+    pendingPeer = { roomId, ecdhPublicKeyJwk, creator, earlyControls: [] };
+    handshakeTimer = setTimeout(failHandshake, 15000);
+    if (creator) {
+      const { scheme, mlKemPublicKey } = handshake.getBundle();
+      signalingClient.emitRaw('room:kem', { roomId, scheme, mlKemPublicKey });
+    }
+  }
+
+  async function completeExchange(payload) {
+    const peer = pendingPeer;
+    if (!peer || disposed || peer.roomId !== payload?.roomId) return;
+    const { roomId, scheme, mlKemPublicKey, mlKemCipherText, proof } = payload;
+    try {
+      const result = await handshake.complete(roomId, {
+        scheme, ecdhPublicKeyJwk: peer.ecdhPublicKeyJwk,
+        ...(peer.creator ? { mlKemCipherText } : { mlKemPublicKey }),
+      }, proof);
+      if (disposed || peer !== pendingPeer) return;
+      const bound = keyLifecycle.createForRoom(roomId, { masterKeyBytes: result.masterKeyBytes });
+      clearTimeout(handshakeTimer);
+      handshake.clear();
+      if (!bound.ok) return failHandshake();
+      if (!peer.creator) {
+        signalingClient.emitRaw('room:kem', {
+          roomId, scheme, mlKemCipherText: result.bundle.mlKemCipherText, proof: result.proof,
+        });
+      }
+      sendHelloIfReady();
+      // Keep queueing during decryption so live messages cannot overtake the backlog.
+      while (peer.earlyControls.length) {
+        await handleInboundControlData(peer.earlyControls.shift());
+        if (pendingPeer !== peer) return;
+      }
+      pendingPeer = null;
+      emitState();
+    } catch {
+      if (peer === pendingPeer && !disposed) failHandshake();
+    }
+  }
 
   function buildSanitizedState() {
     const peerStateSnapshot = peerManager.getState();
@@ -218,7 +283,7 @@ export function createProductionRoomConnection(options = {}) {
     if (
       disposed ||
       peerManager.getState().generation !== genAtReceive ||
-      keyLifecycle.getActiveSession()?.roomId !== roomAtReceive
+      keyLifecycle.getActiveSession() !== session
     ) {
       return;
     }
@@ -257,6 +322,22 @@ export function createProductionRoomConnection(options = {}) {
     }
   }
 
+  function sendHelloIfReady() {
+    if (peerManager.getChannel(PRODUCTION_CONTROL_CHANNEL_LABEL)?.readyState !== 'open') return;
+    const session = keyLifecycle.getActiveSession();
+    const gen = peerManager.getState().generation;
+    if (session && helloSentForGeneration !== gen) {
+      helloSentForGeneration = gen;
+      void sendEncryptedControlInternal({
+        type: 'PEER_HELLO',
+        payload: {
+          memberId: session.memberId,
+          protocolVersion: 1,
+        },
+      }).catch(() => {});
+    }
+  }
+
   const peerManager = createPeerConnectionManager({
     signalingClient,
     peerConnectionFactory,
@@ -275,18 +356,7 @@ export function createProductionRoomConnection(options = {}) {
         return;
       }
       if (label === PRODUCTION_CONTROL_CHANNEL_LABEL) {
-        const session = keyLifecycle.getActiveSession();
-        const gen = peerManager.getState().generation;
-        if (session && helloSentForGeneration !== gen) {
-          helloSentForGeneration = gen;
-          void sendEncryptedControlInternal({
-            type: 'PEER_HELLO',
-            payload: {
-              memberId: session.memberId,
-              protocolVersion: 1,
-            },
-          }).catch(() => {});
-        }
+        sendHelloIfReady();
       }
       emitState();
     },
@@ -296,6 +366,15 @@ export function createProductionRoomConnection(options = {}) {
         return;
       }
       if (label === PRODUCTION_CONTROL_CHANNEL_LABEL) {
+        // WebRTC can open before the creator has verified the KEM reply.
+        if (pendingPeer) {
+          if (typeof data !== 'string' || data.length > 65536 || pendingPeer.earlyControls.length >= 8) {
+            failHandshake();
+            return;
+          }
+          pendingPeer.earlyControls.push(data);
+          return;
+        }
         void handleInboundControlData(data);
         return;
       }
@@ -312,8 +391,23 @@ export function createProductionRoomConnection(options = {}) {
   });
 
   const unsubscribers = [
+    signalingClient.subscribeStatus((status) => {
+      if (!legacyAuth && status?.status === 'disconnected') {
+        resetHandshake();
+        keyLifecycle.wipeForLeave();
+        shareUrl = null;
+        emitState();
+      }
+    }),
     signalingClient.subscribeServerEvent('room:created', (payload) => {
       if (disposed || typeof payload?.roomId !== 'string') {
+        return;
+      }
+      if (!legacyAuth) {
+        shareUrl = buildRoomShareUrl({ origin: shareOrigin, roomId: payload.roomId });
+        remoteMemberId = null;
+        peerReadyNotified = false;
+        emitState();
         return;
       }
       const bound = keyLifecycle.bindCreatedRoom(payload.roomId);
@@ -331,12 +425,36 @@ export function createProductionRoomConnection(options = {}) {
       emitState();
     }),
 
+    signalingClient.subscribeServerEvent('room:joined', (payload) => {
+      beginExchange(payload?.roomId, payload?.creatorPublicKeyJwk, false);
+    }),
+    signalingClient.subscribeServerEvent('peer:joined', (payload) => {
+      beginExchange(payload?.roomId, payload?.joinerPublicKeyJwk, true);
+    }),
+    signalingClient.subscribeServerEvent('room:kem', completeExchange),
+
     signalingClient.subscribeServerEvent('peer:left', (payload) => {
       if (disposed) {
         return;
       }
       remoteMemberId = null;
       peerReadyNotified = false;
+      if (!legacyAuth) {
+        resetHandshake();
+        keyLifecycle.wipeForLeave();
+        const roomId = payload?.roomId;
+        if (typeof roomId === 'string' && authSession.getState().roomId === roomId) {
+          void handshake.start(true).then(({ ecdhPublicKeyJwk: publicKeyJwk }) => {
+            if (!disposed && authSession.getState().roomId === roomId) {
+              signalingClient.emitRaw('room:rekey', { roomId, creatorPublicKeyJwk: publicKeyJwk });
+            }
+          }).catch(() => {
+            if (!disposed && authSession.getState().roomId === roomId) {
+              forwardError({ code: 'INVALID_KEY', message: 'Room rekey failed.' });
+            }
+          });
+        }
+      }
       emitState();
       if (typeof onPeerLeft === 'function') {
         onPeerLeft({
@@ -355,6 +473,14 @@ export function createProductionRoomConnection(options = {}) {
     shareUrl = null;
     remoteMemberId = null;
     lastError = null;
+    if (!legacyAuth) {
+      resetHandshake();
+      keyLifecycle.wipeForLeave();
+      const { ecdhPublicKeyJwk: publicKeyJwk } = await handshake.start(true);
+      signalingClient.emitRaw('room:create', { creatorPublicKeyJwk: publicKeyJwk });
+      emitState();
+      return { status: 'creating' };
+    }
     const prepared = keyLifecycle.prepareCreation();
     await authSession.createAuthorizedRoom(prepared.masterKeyBytes);
     // Zero temporary returned copy after auth verifier derivation
@@ -370,12 +496,38 @@ export function createProductionRoomConnection(options = {}) {
     shareUrl = null;
     remoteMemberId = null;
     lastError = null;
+    if (!legacyAuth) {
+      resetHandshake();
+      keyLifecycle.wipeForLeave();
+      const { ecdhPublicKeyJwk: publicKeyJwk } = await handshake.start(false);
+      signalingClient.emitRaw('room:join', { roomId: targetRoomId, joinerPublicKeyJwk: publicKeyJwk });
+      emitState();
+      return { ok: true, roomId: targetRoomId };
+    }
     const resolved = keyLifecycle.resolveForRoom(targetRoomId);
     if (!resolved.ok) {
       forwardError(resolved);
       return resolved;
     }
     await authSession.joinAuthorizedRoom(targetRoomId, resolved.masterKeyBytes);
+    emitState();
+    return { ok: true, roomId: targetRoomId };
+  }
+
+  async function joinNearbyRoom(targetRoomId) {
+    if (disposed || legacyAuth) {
+      return { ok: false, code: 'UNAVAILABLE' };
+    }
+    shareUrl = null;
+    remoteMemberId = null;
+    lastError = null;
+    resetHandshake();
+    keyLifecycle.wipeForLeave();
+    const { ecdhPublicKeyJwk: publicKeyJwk } = await handshake.start(false);
+    signalingClient.emitRaw('nearby:join', {
+      roomId: targetRoomId,
+      joinerPublicKeyJwk: publicKeyJwk,
+    });
     emitState();
     return { ok: true, roomId: targetRoomId };
   }
@@ -402,6 +554,7 @@ export function createProductionRoomConnection(options = {}) {
     shareUrl = null;
     remoteMemberId = null;
     peerReadyNotified = false;
+    resetHandshake();
     keyLifecycle.wipeForLeave();
     authSession.leaveAuthorizedRoom();
     peerManager.leaveRoom();
@@ -422,6 +575,8 @@ export function createProductionRoomConnection(options = {}) {
     }
     peerManager.dispose();
     authSession.dispose();
+    resetHandshake();
+    handshake.dispose();
     keyLifecycle.wipeForLeave();
   }
 
@@ -439,6 +594,7 @@ export function createProductionRoomConnection(options = {}) {
   return Object.freeze({
     createRoom,
     joinRoom,
+    joinNearbyRoom,
     leaveRoom,
     reconnect,
     setIceTransportPolicy: (policy) => peerManager.setIceTransportPolicy(policy),
@@ -446,6 +602,7 @@ export function createProductionRoomConnection(options = {}) {
     sendBinaryFrame,
     getState: buildSanitizedState,
     getShareUrl: () => shareUrl,
+    getPublicKeyJwk: () => handshake.getBundle()?.ecdhPublicKeyJwk ?? null,
     getMasterKeyBytes: () => {
       const bytes = keyLifecycle.getActiveSession()?.masterKeyBytes;
       return bytes instanceof Uint8Array ? new Uint8Array(bytes) : null;

@@ -101,7 +101,7 @@ export function createRoomStore({
     return findSocketMembership(socketId) !== null;
   }
 
-  function createRoom({ roomId, peerId, socketId, authVerifierHash = null }) {
+  function createRoom({ roomId, peerId, socketId, authVerifierHash = null, creatorPublicKeyJwk = null }) {
     const timestamp = now();
     const peer = {
       peerId,
@@ -116,10 +116,11 @@ export function createRoomStore({
       roomId,
       peers: [peer],
       authVerifierHash,
+      ecdhMode: creatorPublicKeyJwk !== null,
       discoverable: false,
       nearbyGroupId: null,
       lastNearbyGroupId: null,
-      creatorPublicKeyJwk: null,
+      creatorPublicKeyJwk,
       createdAt: timestamp,
       lastActivityAt: timestamp,
       expiresAt,
@@ -184,14 +185,14 @@ export function createRoomStore({
     room.discoverable = false;
     room.nearbyGroupId = null;
     room.lastNearbyGroupId = null;
-    room.creatorPublicKeyJwk = null;
+    if (!room.ecdhMode) room.creatorPublicKeyJwk = null;
   }
 
   function clearRoomDiscoverable(room, { preserveLastGroup = false } = {}) {
     const previousGroupId = room.discoverable ? room.nearbyGroupId : null;
     room.discoverable = false;
     room.nearbyGroupId = null;
-    room.creatorPublicKeyJwk = null;
+    if (!room.ecdhMode) room.creatorPublicKeyJwk = null;
     room.lastNearbyGroupId = preserveLastGroup ? previousGroupId : null;
     return previousGroupId;
   }

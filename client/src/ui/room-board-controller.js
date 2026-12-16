@@ -39,16 +39,16 @@ const ERROR_COPY = Object.freeze({
     message: 'This room already has two active peers.',
   },
   UNAUTHORIZED: {
-    title: 'Invalid room key',
-    message: 'Open the full invite link with the #key= fragment intact.',
+    title: 'Room access denied',
+    message: 'Check the room code or ask the creator for a fresh link.',
   },
   MISSING_KEY: {
     title: 'Missing encryption key',
-    message: 'Reopen the full share URL containing #key=... to join cleanly.',
+    message: 'Leave the room and join again to establish a fresh key.',
   },
   INVALID_KEY: {
     title: 'Invalid encryption key',
-    message: 'The room link key fragment is malformed or corrupted.',
+    message: 'Use a fresh room link without a key fragment.',
   },
   INVALID_ROOM_ID: {
     title: 'Invalid room identifier',
@@ -261,6 +261,7 @@ export function createRoomBoardController({
   origin,
   iceTransportPolicy = 'all',
   autoConnect = !providedSignalingClient,
+  legacyAuth = false,
 } = {}) {
   let disposed = false;
   const signalingClient = providedSignalingClient ?? createSignalingClient();
@@ -345,14 +346,14 @@ export function createRoomBoardController({
         : typeof locationObj?.origin === 'string' && locationObj.origin !== 'null'
           ? locationObj.origin
           : 'http://localhost:5173';
-    if (!connState.roomId || !(masterKeyBytes instanceof Uint8Array)) {
+    if (!connState.roomId || (legacyAuth && !(masterKeyBytes instanceof Uint8Array))) {
       return null;
     }
     try {
       return buildRoomShareUrl({
         origin: resolvedOrigin,
         roomId: connState.roomId,
-        masterKeyBase64Url: encodeBase64Url(masterKeyBytes),
+        ...(legacyAuth ? { masterKeyBase64Url: encodeBase64Url(masterKeyBytes) } : {}),
       });
     } catch {
       return null;
@@ -486,6 +487,9 @@ export function createRoomBoardController({
       if (masterKeyBytes instanceof Uint8Array) {
         masterKeyBytes.fill(0);
       }
+      if (!legacyAuth && boundRoomId && !(masterKeyBytes instanceof Uint8Array)) {
+        teardownBoards();
+      }
       if (
         !roomId &&
         (localBoard || remoteBoard || transferCoordinator) &&
@@ -569,6 +573,7 @@ export function createRoomBoardController({
     historyObj,
     origin,
     iceTransportPolicy,
+    legacyAuth,
     onStateChange: (connState) => {
       const prevStatus = lastSignalingStatus;
       lastSignalingStatus = connState.connectionStatus;
@@ -609,7 +614,7 @@ export function createRoomBoardController({
         const pathRoomId = resolveInitialRoomIdFromLocation();
         if (pathRoomId) {
           autoJoinAttempted = true;
-          void joinRoom(pathRoomId);
+          void joinRoom(`${locationObj.pathname}${locationObj.hash ?? ''}`);
         }
       }
       notifyListeners();
@@ -632,6 +637,9 @@ export function createRoomBoardController({
       }
     },
     onPeerLeft: () => {
+      if (!legacyAuth) {
+        teardownBoards();
+      }
       if (remoteBoard) {
         remoteBoard.handlePeerDisconnected();
       }
@@ -640,7 +648,9 @@ export function createRoomBoardController({
       }
       reconnectSupervisor.notifyPeerLeft();
       statusAnnouncement =
-        'Peer disconnected. Shared files preserved for 60s reconnect window.';
+        legacyAuth
+          ? 'Peer disconnected. Shared files preserved for 60s reconnect window.'
+          : 'Peer disconnected. Reconnect with a new key and share files again.';
       notifyListeners();
     },
     onControlMessage: (message, senderMemberId) => {
@@ -705,7 +715,7 @@ export function createRoomBoardController({
     const pathRoomId = resolveInitialRoomIdFromLocation();
     if (pathRoomId) {
       autoJoinAttempted = true;
-      void joinRoom(pathRoomId);
+      void joinRoom(`${locationObj.pathname}${locationObj.hash ?? ''}`);
     }
   }
 
@@ -734,8 +744,15 @@ export function createRoomBoardController({
       return parsed;
     }
 
+    if (!legacyAuth && parsed.masterKeyBase64Url) {
+      const legacyLinkError = { ok: false, code: 'INVALID_KEY' };
+      errorBanner = formatErrorCopy(legacyLinkError);
+      notifyListeners();
+      return legacyLinkError;
+    }
+
     if (
-      parsed.masterKeyBase64Url &&
+      legacyAuth && parsed.masterKeyBase64Url &&
       storage &&
       typeof storage.setItem === 'function'
     ) {
