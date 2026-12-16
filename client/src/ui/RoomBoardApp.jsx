@@ -301,6 +301,36 @@ export default function RoomBoardApp({ controller, initialState } = {}) {
               </button>
             </form>
           </div>
+
+          {Array.isArray(uiState.nearbyRooms) && uiState.nearbyRooms.length > 0 ? (
+            <section
+              className="nearby-list-section"
+              aria-label="Rooms on this network"
+            >
+              <div className="nearby-list-header">
+                <h3 className="nearby-list-title">Rooms on this network</h3>
+                <span className="board-section-note">
+                  One-click encrypted join for rooms shared on this local network.
+                </span>
+              </div>
+              <ul className="nearby-room-list">
+                {uiState.nearbyRooms.map((room) => (
+                  <li key={room.roomId} className="nearby-room-item">
+                    <strong className="nearby-room-code">{room.roomId}</strong>
+                    <button
+                      type="button"
+                      className="btn-primary nearby-join-btn"
+                      aria-label={`Join nearby room ${room.roomId}`}
+                      disabled={!isConnected}
+                      onClick={() => void activeController?.joinNearbyRoom(room.roomId)}
+                    >
+                      Join
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ) : null}
         </section>
       ) : (
         <>
@@ -341,6 +371,31 @@ export default function RoomBoardApp({ controller, initialState } = {}) {
                 Leave Room
               </button>
             </div>
+
+            {uiState.canToggleNearbyVisibility ? (
+              <div className="nearby-visibility-row">
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={Boolean(uiState.nearbyDiscoverable)}
+                  aria-describedby="nearby-visibility-hint"
+                  className={`nearby-toggle-btn${
+                    uiState.nearbyDiscoverable ? ' nearby-toggle-btn--on' : ''
+                  }`}
+                  onClick={() =>
+                    activeController?.setNearbyVisibility(!uiState.nearbyDiscoverable)
+                  }
+                >
+                  <span className="nearby-toggle-track" aria-hidden="true">
+                    <span className="nearby-toggle-thumb" />
+                  </span>
+                  <span>Visible on this network</span>
+                </button>
+                <p id="nearby-visibility-hint" className="nearby-visibility-hint">
+                  Off by default. Anyone on this network (including shared Wi-Fi or CGNAT) can join while enabled.
+                </p>
+              </div>
+            ) : null}
           </section>
 
           {uiState.qrVisible && qrPayload ? (
