@@ -111,6 +111,57 @@ services:
       - ./coturn/turnserver.conf:/etc/coturn/turnserver.conf:ro
       - ${TURN_CERTS_DIR:-./coturn/certs}:/etc/coturn/certs:ro
 
+  umami-db:
+    image: postgres:16-alpine
+    container_name: shipri-umami-db
+    restart: unless-stopped
+    profiles:
+      - analytics
+    environment:
+      - POSTGRES_USER=${UMAMI_DB_USER:-umami}
+      - POSTGRES_PASSWORD=${UMAMI_DB_PASSWORD:-}
+      - POSTGRES_DB=${UMAMI_DB_NAME:-umami}
+    volumes:
+      - umami_db_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER:-umami} -d $${POSTGRES_DB:-umami}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    networks:
+      - shipri-network
+
+  umami:
+    image: ghcr.io/umami-software/umami:postgresql-latest
+    container_name: shipri-umami
+    restart: unless-stopped
+    profiles:
+      - analytics
+    environment:
+      - DATABASE_URL=postgresql://${UMAMI_DB_USER:-umami}:${UMAMI_DB_PASSWORD:-}@umami-db:5432/${UMAMI_DB_NAME:-umami}
+      - DATABASE_TYPE=postgresql
+      - APP_SECRET=${UMAMI_APP_SECRET:-}
+    expose:
+      - "3000"
+    depends_on:
+      umami-db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/heartbeat').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+    networks:
+      - shipri-network
+      - default
+
 volumes:
   caddy_data:
   caddy_config:
+  umami_db_data:
+
+networks:
+  shipri-network:
+    name: shipri-network
