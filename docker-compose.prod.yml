@@ -5,6 +5,13 @@ services:
       dockerfile: Dockerfile
       args:
         - VITE_SIGNALING_URL=${VITE_SIGNALING_URL:-https://poc.shipri.app}
+        - VITE_SITE_URL=${VITE_SITE_URL:-}
+        - VITE_SITE_NAME=${VITE_SITE_NAME:-}
+        - VITE_SITE_DESCRIPTION=${VITE_SITE_DESCRIPTION:-}
+        - VITE_ALLOW_INDEXING=${VITE_ALLOW_INDEXING:-false}
+        - VITE_GOOGLE_SITE_VERIFICATION=${VITE_GOOGLE_SITE_VERIFICATION:-}
+        - VITE_BING_SITE_VERIFICATION=${VITE_BING_SITE_VERIFICATION:-}
+        - VITE_OG_IMAGE_URL=${VITE_OG_IMAGE_URL:-}
     container_name: shipri-client
     restart: unless-stopped
     environment:
