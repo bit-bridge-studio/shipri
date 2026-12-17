@@ -406,30 +406,50 @@ test.describe('Final frontend release gate against compiled production bundle (t
       );
       expect(remainingRoomKeys).toEqual([]);
 
-      // Storage quota pre-evaluation blocks oversized downloads before picker & DOWNLOAD_REQUEST
-      const quotaPeer = await harness.createPeerContext(browser, {
+      // Direct-to-disk saving (file-system-access) ignores low browser origin quota,
+      // while OPFS storage streaming (opfs-download) enforces it before DOWNLOAD_REQUEST.
+      const directQuotaPeer = await harness.createPeerContext(browser, {
         storageQuotaBytes: 1024 * 1024,
       });
-      await quotaPeer.page.goto(shareUrl);
-      await expect(peerA.page.getByText('Encrypted peer session ready')).toBeVisible();
+      await directQuotaPeer.page.goto(shareUrl);
+      await expect(directQuotaPeer.page.getByText('Encrypted peer session ready')).toBeVisible();
+
+      await dropVirtualFile(peerA.page, {
+        name: 'direct-over-quota.bin',
+        sizeBytes: 2 * 1024 * 1024,
+        seed: 809,
+      });
+      await expect(directQuotaPeer.page.getByText('Direct-to-disk saving active.')).toBeVisible();
+      await expect(directQuotaPeer.page.getByText(/Estimated browser storage quota/)).toHaveCount(0);
+      await expect(
+        directQuotaPeer.page.getByRole('button', { name: 'Download direct-over-quota.bin' }),
+      ).toBeEnabled();
+      await directQuotaPeer.context.close();
+
+      const opfsQuotaPeer = await harness.createPeerContext(browser, {
+        unsupportedMode: 'missing-picker',
+        storageQuotaBytes: 1024 * 1024,
+      });
+      await opfsQuotaPeer.page.goto(shareUrl);
+      await expect(opfsQuotaPeer.page.getByText('Encrypted peer session ready')).toBeVisible();
 
       await dropVirtualFile(peerA.page, {
         name: 'too-big-quota.bin',
         sizeBytes: 2 * 1024 * 1024,
-        seed: 809,
+        seed: 810,
       });
       await expect(
-        quotaPeer.page.getByText('Estimated available storage: 1.0 MB.'),
+        opfsQuotaPeer.page.getByText('Estimated browser storage quota: 1.0 MB.'),
       ).toBeVisible();
       await expect(
-        quotaPeer.page
+        opfsQuotaPeer.page
           .locator('li.file-card', { hasText: 'too-big-quota.bin' })
-          .getByText(/exceeds estimated available local storage/),
+          .getByText(/exceeds estimated browser storage quota/),
       ).toBeVisible();
       await expect(
-        quotaPeer.page.getByRole('button', { name: 'Download too-big-quota.bin' }),
+        opfsQuotaPeer.page.getByRole('button', { name: 'Download too-big-quota.bin' }),
       ).toBeDisabled();
-      await expect(quotaPeer.page.getByText('No transfers started yet.')).toBeVisible();
+      await expect(opfsQuotaPeer.page.getByText('No transfers started yet.')).toBeVisible();
     } finally {
       await harness.close();
     }
