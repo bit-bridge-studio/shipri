@@ -151,4 +151,64 @@ describe('BE-5 reproducible Docker and deployment configuration', () => {
       );
     }
   });
+
+  test('isolates optional self-hosted Umami and PostgreSQL behind analytics profile with zero hardcoded secrets (#164)', () => {
+    const standaloneCompose = readRepoFile('docker-compose.yml');
+    const prodCompose = readRepoFile('docker-compose.prod.yml');
+    const clientEnvExample = readRepoFile('client/.env.example');
+    const serverEnvExample = readRepoFile('server/.env.example');
+
+    for (const template of [
+      standaloneCompose,
+      prodCompose,
+      clientEnvExample,
+      serverEnvExample,
+    ]) {
+      expect(template).not.toMatch(
+        /(?:UMAMI_DB_PASSWORD|UMAMI_APP_SECRET)\s*=\s*(?!\$\{)[A-Za-z0-9+/=_-]{4,}/,
+      );
+    }
+
+    for (const composeText of [standaloneCompose, prodCompose]) {
+      expect(composeText).toContain('umami-db:');
+      expect(composeText).toContain('image: postgres:16-alpine');
+      expect(composeText).toContain('umami:');
+      expect(composeText).toContain(
+        'image: ghcr.io/umami-software/umami:postgresql-latest',
+      );
+      expect(composeText).toMatch(/umami_db_data:\s*(?:\n|$)/);
+      expect(composeText).toContain('UMAMI_DB_USER');
+      expect(composeText).toContain('UMAMI_DB_PASSWORD');
+      expect(composeText).toContain('UMAMI_DB_NAME');
+      expect(composeText).toContain('UMAMI_APP_SECRET');
+
+      const umamiDbBlock =
+        /  umami-db:\s*\n([\s\S]*?)\n  umami:/.exec(composeText)?.[1] ?? '';
+      expect(umamiDbBlock).not.toBe('');
+      expect(umamiDbBlock).toMatch(/profiles:\s*\n\s+- analytics/);
+      expect(umamiDbBlock).toContain('umami_db_data:/var/lib/postgresql/data');
+      expect(umamiDbBlock).toContain('pg_isready');
+      expect(umamiDbBlock).toContain('shipri-network');
+      expect(umamiDbBlock).not.toContain('nginx-proxy');
+      expect(umamiDbBlock).not.toMatch(/^\s*ports:/m);
+
+      const umamiBlock =
+        /  umami:\s*\n([\s\S]*?)(?:\nvolumes:|\nnetworks:|$)/.exec(
+          composeText,
+        )?.[1] ?? '';
+      expect(umamiBlock).not.toBe('');
+      expect(umamiBlock).toMatch(/profiles:\s*\n\s+- analytics/);
+      expect(umamiBlock).toMatch(/umami-db:\s*\n\s+condition: service_healthy/);
+      expect(umamiBlock).toContain('/api/heartbeat');
+      expect(umamiBlock).toMatch(/expose:\s*\n\s+- "3000"/);
+      expect(umamiBlock).not.toMatch(/^\s*ports:/m);
+      expect(umamiBlock).toContain('shipri-network');
+    }
+
+    const prodUmamiBlock =
+      /  umami:\s*\n([\s\S]*?)(?:\nvolumes:|\nnetworks:|$)/.exec(
+        prodCompose,
+      )?.[1] ?? '';
+    expect(prodUmamiBlock).toContain('nginx-proxy');
+  });
 });
