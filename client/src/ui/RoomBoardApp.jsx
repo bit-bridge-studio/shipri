@@ -81,6 +81,7 @@ export default function RoomBoardApp({ controller, initialState } = {}) {
   const internalControllerRef = useRef(null);
   const fileInputRef = useRef(null);
   const qrToggleRef = useRef(null);
+  const initialRobotsContentRef = useRef(null);
   const [joinInput, setJoinInput] = useState('');
   const [dragOver, setDragOver] = useState(false);
   const [safetyInfoOpen, setSafetyInfoOpen] = useState(false);
@@ -118,6 +119,27 @@ export default function RoomBoardApp({ controller, initialState } = {}) {
   useEffect(() => {
     setSafetyInfoOpen(false);
   }, [safetyDisplay]);
+  useEffect(() => {
+    if (typeof document === 'undefined' || !document.head) {
+      return undefined;
+    }
+    const robotsMeta = document.querySelector('meta[name="robots"]');
+    if (!robotsMeta) {
+      return undefined;
+    }
+    if (initialRobotsContentRef.current === null) {
+      initialRobotsContentRef.current =
+        robotsMeta.getAttribute('content') ?? 'index, follow';
+    }
+    const initialContent = initialRobotsContentRef.current;
+    robotsMeta.setAttribute(
+      'content',
+      uiState.roomId ? 'noindex, nofollow' : initialContent,
+    );
+    return () => {
+      robotsMeta.setAttribute('content', initialContent);
+    };
+  }, [uiState.roomId]);
   const isConnected = uiState.connectionStatus === 'connected';
   const showShareControls = Boolean(uiState.hasShareUrl || uiState.shareUrl);
   const qrPayload = useMemo(() => {
@@ -331,6 +353,14 @@ export default function RoomBoardApp({ controller, initialState } = {}) {
               </ul>
             </section>
           ) : null}
+
+          <footer className="entry-seo-footer" aria-label="About Shipri">
+            <ul className="entry-seo-list">
+              <li>Direct browser-to-browser WebRTC P2P transfers</li>
+              <li>Hybrid ECDH P-256 + ML-KEM-768 and AES-256-GCM E2EE</li>
+              <li>Zero server file storage or accounts</li>
+            </ul>
+          </footer>
         </section>
       ) : (
         <>
