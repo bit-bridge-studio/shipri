@@ -567,8 +567,9 @@ export default function RoomBoardApp({ controller, initialState, analytics } = {
                     : uiState.capability.mode === 'blob-download'
                       ? 'Browser compatibility download active (up to 256 MiB per file). Tap Save File when complete if your browser does not save automatically. '
                       : 'Direct-to-disk saving active. '}
-                  {typeof uiState.storageEstimate?.availableBytes === 'number'
-                    ? `Estimated available storage: ${formatBytes(
+                  {uiState.capability.mode === 'opfs-download' &&
+                  typeof uiState.storageEstimate?.availableBytes === 'number'
+                    ? `Estimated browser storage quota: ${formatBytes(
                         uiState.storageEstimate.availableBytes,
                       )}.`
                     : uiState.capability.mode !== 'blob-download' &&
