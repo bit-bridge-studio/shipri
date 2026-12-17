@@ -101,6 +101,8 @@ Shipri's security model is documented before implementation so that cryptographi
 - [P2P data protocol](docs/p2p_data_protocol_spec.md)
 - [NAT traversal strategy](docs/nat_traversal_strategy.md)
 
+Shipri also maintains a zero third-party asset policy by default: typography renders using the local `system-ui` stack (no Google Fonts or external CDN requests), invite QR codes render offline in the browser, and optional analytics remain disabled unless explicitly enabled.
+
 ## License
 
 Apache License 2.0. See [LICENSE](LICENSE).
