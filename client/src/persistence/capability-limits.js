@@ -154,10 +154,12 @@ export function evaluateFilePersistenceEligibility({
     storageEstimate.availableBytes >= 0
       ? storageEstimate.availableBytes
       : null;
+  const enforcesOriginQuota = effectiveCapability.mode === 'opfs-download';
+  const effectiveAvailableBytes = enforcesOriginQuota ? availableBytes : null;
   const modeBoundedMax = Math.min(PROTOCOL_MAX_FILE_SIZE_BYTES, modeMaxBytes);
   const effectiveMaxBytes =
-    availableBytes !== null
-      ? Math.min(modeBoundedMax, availableBytes)
+    effectiveAvailableBytes !== null
+      ? Math.min(modeBoundedMax, effectiveAvailableBytes)
       : modeBoundedMax;
 
   if (!effectiveCapability.supported) {
@@ -201,11 +203,11 @@ export function evaluateFilePersistenceEligibility({
     });
   }
 
-  if (availableBytes !== null && fileSize > availableBytes) {
+  if (effectiveAvailableBytes !== null && fileSize > effectiveAvailableBytes) {
     return Object.freeze({
       eligible: false,
       reason: 'LIMIT_EXCEEDED',
-      guidance: `File exceeds estimated available local storage (${formatLimitBytes(availableBytes)}). Free disk space before downloading.`,
+      guidance: `File exceeds estimated browser storage quota (${formatLimitBytes(effectiveAvailableBytes)}). Free browser storage or use desktop Chromium direct-to-disk saving for larger files.`,
       insufficientStorage: true,
       exceedsProtocolLimit: false,
       exceedsModeLimit: false,
