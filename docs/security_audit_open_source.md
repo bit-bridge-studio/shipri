@@ -145,6 +145,10 @@ To preserve Shipri's zero-telemetry default for open-source users and self-hoste
   * Plausible uses its manual script variant (`window.plausible('pageview', { u })`).
   * `sanitizeAnalyticsPath` collapses any canonical `/<CODE>` room path (as well as `/room` paths) to `/room` and collapses all non-room paths (including `/READY`) to `/`, stripping `#hash` fragments and `?query` parameters.
 * **Zero File or Cryptographic Telemetry**: Analytics never receives filenames, file sizes, transfer progress, integrity hashes, visual safety fingerprints, room codes, `authToken` values, or E2EE key material.
+* **Self-Hosted Umami Compose Isolation (`analytics` Profile)**:
+  * Both `docker-compose.yml` and `docker-compose.prod.yml` gate `umami` and `umami-db` (`postgres:16-alpine`) behind `profiles: ["analytics"]`, so default deployments start zero analytics containers.
+  * `umami-db` is restricted to the internal `shipri-network` with zero host port exposure and persistent named volume `umami_db_data`, while `umami` exposes port `3000` only to internal/reverse-proxy networks (`shipri-network` and `nginx-proxy`).
+  * All sensitive values (`UMAMI_DB_USER`, `UMAMI_DB_PASSWORD`, `UMAMI_DB_NAME`, `UMAMI_APP_SECRET`) are supplied exclusively via runtime environment variables with zero committed secrets or placeholder passwords, verified by `server/test/deployment-config.test.js`. Operators should rotate the initial Umami admin password immediately upon first dashboard login.
 
 ---
 

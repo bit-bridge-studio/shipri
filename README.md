@@ -92,6 +92,8 @@ Operators who want aggregate visitor counts without cookies or consent banners c
 
 Every tracked route passes through `sanitizeAnalyticsPath`, mapping `/<CODE>` room routes to `/room` and stripping `#hash` fragments and `?query` parameters. Filenames, file sizes, hashes, safety fingerprints, room codes, and keys are never reported.
 
+Self-hosted operators can run Umami inside the same Compose stack using the optional `analytics` profile (`COMPOSE_PROFILES=analytics` or `docker compose -f docker-compose.prod.yml --profile analytics up -d`) with `UMAMI_DB_PASSWORD` and `UMAMI_APP_SECRET` defined in `.env`. Expose `shipri-umami:3000` behind TLS on a dedicated subdomain (for example `stats.shipri.us`) and connect the client via `VITE_ANALYTICS_PROVIDER=umami`. See [the Docker deployment spec](docs/deployment_docker_spec.md) for the full runbook.
+
 ## Security
 
 Shipri's security model is documented before implementation so that cryptographic and privacy boundaries are explicit. See:

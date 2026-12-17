@@ -531,6 +531,12 @@ interface FullBackendDeploymentEnv {
   VITE_UMAMI_WEBSITE_ID?: string;
   VITE_PLAUSIBLE_SCRIPT_URL?: string;
   VITE_PLAUSIBLE_DOMAIN?: string;
+
+  // Optional self-hosted Umami Compose profile secrets (required only when analytics profile is active).
+  UMAMI_DB_USER?: string;
+  UMAMI_DB_PASSWORD?: string;
+  UMAMI_DB_NAME?: string;
+  UMAMI_APP_SECRET?: string;
 }
 ```
 
@@ -556,8 +562,10 @@ Before running `docker compose up -d` (or `docker compose --profile turn up -d`)
      ```bash
      docker compose -f docker-compose.yml config -q
      docker compose -f docker-compose.yml --profile turn config -q
+     docker compose -f docker-compose.yml --profile analytics config -q
      docker compose -f docker-compose.prod.yml config -q
      docker compose -f docker-compose.prod.yml --profile turn config -q
+     docker compose -f docker-compose.prod.yml --profile analytics config -q
      ```
   2. Validate server syntax and automated acceptance checks before deploying:
      ```bash
@@ -611,3 +619,24 @@ Before running `docker compose up -d` (or `docker compose --profile turn up -d`)
      Confirm external reachability (`nc -z -G 8 <VPS_PUBLIC_IP> 3478` / `5349` on macOS or `nc -z -w 8 ...` on Linux) and a UDP STUN Binding probe to `<VPS_PUBLIC_IP>:3478`. Expected smoke output: `[PASS] ... (health=ok, roomsCount=0, transport=websocket, roomId=ship-xxxx, stun=2, turn=3)`.
 7. **Strict No-Secret Policy**:
    * Store `TURN_SHARED_SECRET` strictly in the host `.env` file (`chmod 600`) generated with `openssl rand -base64 32`. Never paste `.env` contents, `TURN_SHARED_SECRET`, TLS private keys, or `docker inspect` environment dumps into git commits, documentation, logs, or issue comments.
+
+### 6.4. Optional Self-Hosted Umami Profile (`analytics`)
+
+Both `docker-compose.yml` and `docker-compose.prod.yml` include optional `umami-db` (`postgres:16-alpine`) and `umami` (`ghcr.io/umami-software/umami:postgresql-latest`) services gated behind `profiles: ["analytics"]`. Default `docker compose up` starts zero analytics containers.
+
+1. **Generate Secrets in Host `.env` (Zero Committed Passwords)**:
+   ```text
+   COMPOSE_PROFILES=turn,analytics
+   UMAMI_DB_USER=umami
+   UMAMI_DB_PASSWORD=<openssl rand -hex 24>
+   UMAMI_DB_NAME=umami
+   UMAMI_APP_SECRET=<openssl rand -base64 32>
+   ```
+   Using `COMPOSE_PROFILES=analytics` (or `turn,analytics`) lets `docker compose -f docker-compose.prod.yml up -d --build` and `.github/workflows/deploy.yml` manage the optional Umami containers automatically.
+2. **Network Isolation**:
+   * `umami-db` runs strictly on the internal `shipri-network` with named volume `umami_db_data`, zero host port bindings, and a `pg_isready` healthcheck.
+   * `umami` waits on `umami-db` (`condition: service_healthy`), probes `http://127.0.0.1:3000/api/heartbeat`, exposes port `3000` only internally (no raw host `ports:` bindings), and attaches to `shipri-network` and `nginx-proxy` (in `docker-compose.prod.yml`).
+3. **DNS, TLS, and Client Connection**:
+   * Point a dedicated analytics subdomain (for example `stats.shipri.us`) at the host and configure your reverse proxy (`nginx-proxy` / Caddy) with TLS to forward HTTPS requests to `shipri-umami:3000`.
+   * Sign into the Umami dashboard, rotate the default `admin` password immediately, create the site entry, and copy the website UUID.
+   * Set `VITE_ANALYTICS_PROVIDER=umami`, `VITE_UMAMI_SCRIPT_URL=https://stats.shipri.us/script.js`, and `VITE_UMAMI_WEBSITE_ID=<uuid>` in `.env`, then rebuild `shipri-client`.
