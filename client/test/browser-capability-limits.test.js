@@ -248,9 +248,61 @@ describe('Browser capability detection and persistence limits (FF-7)', () => {
       insufficientStorage: false,
     });
 
+    class FakeOpfsFileHandle {
+      async createWritable() {
+        return {};
+      }
+    }
+    const opfsCap = detectBrowserPersistenceProfile({
+      windowObj: {
+        isSecureContext: true,
+        Blob: function FakeBlob() {},
+        URL: { createObjectURL: () => 'blob:1', revokeObjectURL: () => {} },
+        document: { createElement: () => ({ click() {}, style: {} }) },
+        FileSystemFileHandle: FakeOpfsFileHandle,
+      },
+      navigatorObj: {
+        storage: { getDirectory: async () => ({}) },
+      },
+    });
+
+    // file-system-access writes directly to user-selected disk, so browser origin quota does not block it
+    expect(
+      evaluateFilePersistenceEligibility({
+        fileSize: 46_010_000_000,
+        capability: supportedCap,
+        storageEstimate: { availableBytes: 10 * 1024 ** 3 },
+      }),
+    ).toMatchObject({
+      eligible: true,
+      reason: null,
+      guidance: null,
+      insufficientStorage: false,
+      exceedsProtocolLimit: false,
+      exceedsModeLimit: false,
+      maxBytes: PROTOCOL_MAX_FILE_SIZE_BYTES,
+    });
+
+    expect(
+      evaluateFilePersistenceEligibility({
+        fileSize: 5_000,
+        capability: supportedCap,
+        storageEstimate: { availableBytes: 4_000 },
+      }),
+    ).toMatchObject({
+      eligible: true,
+      reason: null,
+      guidance: null,
+      insufficientStorage: false,
+      exceedsProtocolLimit: false,
+      exceedsModeLimit: false,
+      maxBytes: PROTOCOL_MAX_FILE_SIZE_BYTES,
+    });
+
+    // opfs-download writes into sandboxed browser storage and enforces storageEstimate.availableBytes
     const overStorage = evaluateFilePersistenceEligibility({
       fileSize: 5_000,
-      capability: supportedCap,
+      capability: opfsCap,
       storageEstimate: { availableBytes: 4_000 },
     });
     expect(overStorage).toMatchObject({
@@ -260,12 +312,12 @@ describe('Browser capability detection and persistence limits (FF-7)', () => {
       exceedsProtocolLimit: false,
       maxBytes: 4_000,
     });
-    expect(overStorage.guidance).toBeTruthy();
+    expect(overStorage.guidance).toContain('browser storage quota');
 
     expect(
       evaluateFilePersistenceEligibility({
         fileSize: 0,
-        capability: supportedCap,
+        capability: opfsCap,
         storageEstimate: { availableBytes: 0 },
       }),
     ).toMatchObject({
@@ -280,7 +332,7 @@ describe('Browser capability detection and persistence limits (FF-7)', () => {
     expect(
       evaluateFilePersistenceEligibility({
         fileSize: 2048,
-        capability: supportedCap,
+        capability: opfsCap,
         storageEstimate: { availableBytes: 1_000_000 },
       }),
     ).toMatchObject({
@@ -301,6 +353,21 @@ describe('Browser capability detection and persistence limits (FF-7)', () => {
         document: { createElement: () => ({ click() {}, style: {} }) },
       },
       navigatorObj: {},
+    });
+    expect(
+      evaluateFilePersistenceEligibility({
+        fileSize: 1024,
+        capability: blobCap,
+        storageEstimate: { availableBytes: 512 },
+      }),
+    ).toMatchObject({
+      eligible: true,
+      reason: null,
+      guidance: null,
+      insufficientStorage: false,
+      exceedsProtocolLimit: false,
+      exceedsModeLimit: false,
+      maxBytes: BLOB_FALLBACK_MAX_FILE_SIZE_BYTES,
     });
     expect(
       evaluateFilePersistenceEligibility({
@@ -380,7 +447,7 @@ describe('Browser capability detection and persistence limits (FF-7)', () => {
     expect(unsupportedRes.guidance).toContain('window.showSaveFilePicker()');
     expect(unsupportedSent).toHaveLength(0);
 
-    // 2. Supported browser with low storage estimate blocks oversized file before picker & request
+    // 2. file-system-access allows files exceeding browser origin quota (writes directly to disk)
     const pickerSpy = vi.fn(async () => ({
       async createWritable() {
         return { async write() {}, async close() {}, async abort() {} };
@@ -403,16 +470,60 @@ describe('Browser capability detection and persistence limits (FF-7)', () => {
     });
     await supportedNegotiator.preEvaluateAdvertisements(remoteBoard.getEntries());
 
-    const bigPreEval = supportedNegotiator.getPreEvaluatedEntry(bigEntry.fileId);
+    const bigDirectPreEval = supportedNegotiator.getPreEvaluatedEntry(bigEntry.fileId);
+    expect(bigDirectPreEval).toMatchObject({
+      canDownload: true,
+      insufficientStorage: false,
+      exceedsProtocolLimit: false,
+      limitReason: null,
+    });
+    const directRes = await supportedNegotiator.requestRemoteFile(bigEntry.fileId);
+    expect(directRes.ok).toBe(true);
+    expect(pickerSpy).toHaveBeenCalledTimes(1);
+    expect(supportedSent).toHaveLength(1);
+    pickerSpy.mockClear();
+    supportedSent.length = 0;
+
+    // 2b. opfs-download with low storage estimate blocks oversized file before OPFS handle & request
+    class FakeOpfsHandle {
+      async createWritable() {
+        return { async write() {}, async close() {}, async abort() {} };
+      }
+    }
+    const opfsRoot = { getFileHandle: vi.fn() };
+    const opfsSent = [];
+    const opfsNegotiator = createDownloadNegotiator({
+      localMemberId: downloaderMemberId,
+      getRemoteMemberId: () => ownerMemberId,
+      remoteBoard,
+      localBoard: null,
+      sendControlMessage: async (m) => opfsSent.push(m),
+      windowObj: {
+        isSecureContext: true,
+        Blob: function FakeBlob() {},
+        URL: { createObjectURL: () => 'blob:1', revokeObjectURL: () => {} },
+        document: { createElement: () => ({ click() {}, style: {} }) },
+        FileSystemFileHandle: FakeOpfsHandle,
+      },
+      navigatorObj: {
+        storage: {
+          estimate: async () => ({ quota: 1024, usage: 0 }),
+          getDirectory: async () => opfsRoot,
+        },
+      },
+    });
+    await opfsNegotiator.preEvaluateAdvertisements(remoteBoard.getEntries());
+
+    const bigPreEval = opfsNegotiator.getPreEvaluatedEntry(bigEntry.fileId);
     expect(bigPreEval).toMatchObject({
       canDownload: false,
       insufficientStorage: true,
       exceedsProtocolLimit: false,
       limitReason: 'LIMIT_EXCEEDED',
     });
-    expect(bigPreEval.limitGuidance).toBeTruthy();
+    expect(bigPreEval.limitGuidance).toContain('browser storage quota');
 
-    const smallPreEval = supportedNegotiator.getPreEvaluatedEntry(
+    const smallPreEval = opfsNegotiator.getPreEvaluatedEntry(
       smallEntry.fileId,
     );
     expect(smallPreEval).toMatchObject({
@@ -421,14 +532,15 @@ describe('Browser capability detection and persistence limits (FF-7)', () => {
       exceedsProtocolLimit: false,
     });
 
-    const overQuotaRes = await supportedNegotiator.requestRemoteFile(
+    const overQuotaRes = await opfsNegotiator.requestRemoteFile(
       bigEntry.fileId,
     );
     expect(overQuotaRes.ok).toBe(false);
     expect(overQuotaRes.code).toBe('LIMIT_EXCEEDED');
-    expect(overQuotaRes.guidance).toBeTruthy();
-    expect(pickerSpy).not.toHaveBeenCalled();
-    expect(supportedSent).toHaveLength(0);
+    expect(overQuotaRes.guidance).toContain('browser storage quota');
+    expect(opfsRoot.getFileHandle).not.toHaveBeenCalled();
+    expect(opfsSent).toHaveLength(0);
+    opfsNegotiator.dispose();
 
     // 3. Protocol limit check (> 256 TiB) also blocks before picker & request
     const hugeFileId = added.advertised[0].fileId;
@@ -641,14 +753,13 @@ describe('Browser capability detection and persistence limits (FF-7)', () => {
           remoteFiles: [
             {
               fileId: 'bbbbbbbbbbbbbbbbbbbbbb',
-              fileName: 'too-large.iso',
+              fileName: 'large-direct.iso',
               fileSize: 5_000_000,
               fileType: 'application/octet-stream',
               availability: 'available',
-              insufficientStorage: true,
+              insufficientStorage: false,
               exceedsProtocolLimit: false,
-              limitGuidance:
-                'File exceeds estimated available local storage (1000000 bytes).',
+              limitGuidance: null,
             },
             {
               fileId: 'cccccccccccccccccccccc',
@@ -666,11 +777,10 @@ describe('Browser capability detection and persistence limits (FF-7)', () => {
     );
 
     expect(supportedHtml).toContain('Direct-to-disk saving active');
-    expect(supportedHtml).toContain('Estimated available storage');
-    expect(supportedHtml).toContain(
-      'File exceeds estimated available local storage',
-    );
-    expect(supportedHtml).toMatch(/disabled=""[^>]*aria-label="Download too-large\.iso"|aria-label="Download too-large\.iso"[^>]*disabled=""/);
+    expect(supportedHtml).toContain('Protocol file size limit:');
+    expect(supportedHtml).not.toContain('Estimated available storage');
+    expect(supportedHtml).not.toContain('Estimated browser storage quota');
+    expect(supportedHtml).not.toMatch(/disabled=""[^>]*aria-label="Download large-direct\.iso"|aria-label="Download large-direct\.iso"[^>]*disabled=""/);
     expect(supportedHtml).not.toMatch(/disabled=""[^>]*aria-label="Download notes\.txt"|aria-label="Download notes\.txt"[^>]*disabled=""/);
 
     class FakeHandle {
@@ -697,6 +807,11 @@ describe('Browser capability detection and persistence limits (FF-7)', () => {
               storage: { getDirectory: async () => ({}) },
             },
           }),
+          storageEstimate: {
+            quotaBytes: 2_000_000,
+            usageBytes: 1_000_000,
+            availableBytes: 1_000_000,
+          },
           remoteFiles: [
             {
               fileId: 'dddddddddddddddddddddd',
@@ -705,11 +820,25 @@ describe('Browser capability detection and persistence limits (FF-7)', () => {
               fileType: 'video/mp4',
               availability: 'available',
             },
+            {
+              fileId: 'ddddddddddddddddddddde',
+              fileName: 'too-large.iso',
+              fileSize: 5_000_000,
+              fileType: 'application/octet-stream',
+              availability: 'available',
+              insufficientStorage: true,
+              exceedsProtocolLimit: false,
+              limitGuidance:
+                'File exceeds estimated browser storage quota (976.6 KiB (1000000 bytes)).',
+            },
           ],
         }),
       }),
     );
     expect(opfsHtml).toContain('Browser storage streaming active (OPFS)');
+    expect(opfsHtml).toContain('Estimated browser storage quota');
+    expect(opfsHtml).toContain('File exceeds estimated browser storage quota');
+    expect(opfsHtml).toMatch(/disabled=""[^>]*aria-label="Download too-large\.iso"|aria-label="Download too-large\.iso"[^>]*disabled=""/);
     expect(opfsHtml).not.toMatch(
       /disabled=""[^>]*aria-label="Download clip\.mp4"|aria-label="Download clip\.mp4"[^>]*disabled=""/,
     );
