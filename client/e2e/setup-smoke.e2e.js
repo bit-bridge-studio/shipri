@@ -12,6 +12,20 @@ test.describe('Approved Playwright peer-room E2E setup (ticket [58])', () => {
       const { peerA, peerB, clientUrl, turnServer } = harness;
       expect(turnServer.port).toBeGreaterThan(0);
 
+      const externalRequests = [];
+      const localHosts = new Set(['127.0.0.1', 'localhost', '::1', '[::1]']);
+      const trackExternalRequest = (req) => {
+        const parsed = new URL(req.url());
+        if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+          return;
+        }
+        if (!localHosts.has(parsed.hostname.toLowerCase())) {
+          externalRequests.push(req.url());
+        }
+      };
+      peerA.page.on('request', trackExternalRequest);
+      peerB.page.on('request', trackExternalRequest);
+
       await Promise.all([
         peerA.page.goto(clientUrl),
         peerB.page.goto(clientUrl),
@@ -71,6 +85,7 @@ test.describe('Approved Playwright peer-room E2E setup (ticket [58])', () => {
 
       expect(peerA.pageErrors).toEqual([]);
       expect(peerB.pageErrors).toEqual([]);
+      expect(externalRequests).toEqual([]);
     } finally {
       await harness.close();
     }

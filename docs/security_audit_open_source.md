@@ -145,3 +145,14 @@ To preserve Shipri's zero-telemetry default for open-source users and self-hoste
   * Plausible uses its manual script variant (`window.plausible('pageview', { u })`).
   * `sanitizeAnalyticsPath` collapses any canonical `/<CODE>` room path (as well as `/room` paths) to `/room` and collapses all non-room paths (including `/READY`) to `/`, stripping `#hash` fragments and `?query` parameters.
 * **Zero File or Cryptographic Telemetry**: Analytics never receives filenames, file sizes, transfer progress, integrity hashes, visual safety fingerprints, room codes, `authToken` values, or E2EE key material.
+
+---
+
+## 7. Zero Third-Party Assets & Local Typography Policy
+
+Visiting Shipri in a browser must not leak client IP addresses, `User-Agent` headers, or referrers to external CDN infrastructure:
+
+* **No External Google Fonts Requests**: Removed `fonts.googleapis.com` and `fonts.gstatic.com` preconnect and stylesheet `<link>` tags from `client/index.html`.
+* **Local `system-ui` Typography**: `client/src/index.css` renders the interface using a native local `system-ui` font stack rather than fetching remote font stylesheets or binaries, matching the existing UI hierarchy with zero external font requests.
+* **Offline Local Assets**: Icons, social preview artwork (`favicon.svg`, `og-image.svg`), and invite QR codes are served locally or rendered client-side via SVG without external image or QR APIs.
+* **Automated Verification**: `client/test/privacy-assets.test.js` enforces the absence of third-party font/CDN URLs in `client/index.html` and `client/src/`, while `client/e2e/setup-smoke.e2e.js` asserts zero external HTTP(S) network requests occur during normal app load and P2P room transfers.
