@@ -524,6 +524,13 @@ interface FullBackendDeploymentEnv {
   VITE_GOOGLE_SITE_VERIFICATION?: string;
   VITE_BING_SITE_VERIFICATION?: string;
   VITE_OG_IMAGE_URL?: string;
+
+  // Optional build-time cookieless analytics (default 'none'; GA4 excluded).
+  VITE_ANALYTICS_PROVIDER?: 'none' | 'umami' | 'plausible';
+  VITE_UMAMI_SCRIPT_URL?: string;
+  VITE_UMAMI_WEBSITE_ID?: string;
+  VITE_PLAUSIBLE_SCRIPT_URL?: string;
+  VITE_PLAUSIBLE_DOMAIN?: string;
 }
 ```
 

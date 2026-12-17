@@ -127,3 +127,21 @@ Audited against the full backend implementation on `2026-11-24`:
 | Hardened Coturn relay SSRF/quota/TLS controls | Verified | `coturn/turnserver.conf` enforces relay ports `49152-65535`, quotas, `stale-nonce`, `no-cli`, `no-multicast-peers`, Coturn 4.6 default loopback denial (`allow-loopback-peers` omitted), RFC1918/loopback/IPv6 `denied-peer-ip`, and modern TLS (`server/test/coturn-hardening.test.js`). |
 | Non-root container execution and lockfile-pinned builds | Verified | `server/Dockerfile` runs `npm ci --omit=dev` and `USER node`; `client/Dockerfile` runs `npm ci` (`server/test/deployment-config.test.js`). |
 | Graceful shutdown and in-memory state cleanup | Verified | `SIGTERM`/`SIGINT` in `server/src/index.js` call idempotent `close()`, flipping `/ready` to `503` and clearing `activeRooms`, `socketRooms`, and `rateLimiter` (`server/test/backend-acceptance-gate.test.js`). |
+
+---
+
+## 6. Optional Cookieless Analytics & Privacy Boundary
+
+To preserve Shipri's zero-telemetry default for open-source users and self-hosted forks while letting public operators measure aggregate traffic safely, `client/src/analytics/privacy-analytics.js` enforces the following controls:
+
+* **Disabled by Default**: `VITE_ANALYTICS_PROVIDER` defaults to `'none'`. Unset or `'none'` configurations inject zero `<script>` tags, mutate zero DOM nodes, and trigger zero external analytics requests.
+* **Cookie-Tracker & GA4 Exclusion**: Only cookieless `'umami'` and `'plausible'` providers are accepted by `parseAnalyticsEnv`. `'ga4'`, `'google'`, `'gtag'`, and unrecognized values fail closed to `'none'`.
+* **Fail-Closed Script & Identifier Validation**:
+  * Script URLs must use `https:` (or `http:` restricted strictly to `localhost`, `127.0.0.1`, or `[::1]`) with zero embedded credentials, hashes, whitespace, or control characters.
+  * Umami requires a strict RFC 4122 UUID `VITE_UMAMI_WEBSITE_ID`.
+  * Plausible requires a validated hostname `VITE_PLAUSIBLE_DOMAIN` and a manual-mode script pathname (`manual`) so automatic URL collection can never run before redaction.
+* **Room-Code & Fragment Redaction (`sanitizeAnalyticsPath`)**:
+  * Umami is mounted with `data-auto-track="false"` and dispatches pageviews via `window.umami.track((props) => ...)` while stripping `referrer` on `/room` views.
+  * Plausible uses its manual script variant (`window.plausible('pageview', { u })`).
+  * `sanitizeAnalyticsPath` collapses any canonical `/<CODE>` room path (as well as `/room` paths) to `/room` and collapses all non-room paths (including `/READY`) to `/`, stripping `#hash` fragments and `?query` parameters.
+* **Zero File or Cryptographic Telemetry**: Analytics never receives filenames, file sizes, transfer progress, integrity hashes, visual safety fingerprints, room codes, `authToken` values, or E2EE key material.

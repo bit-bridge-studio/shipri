@@ -80,6 +80,18 @@ To configure branding and search/AI discovery (SEO & GEO) for a public deploymen
 - `VITE_GOOGLE_SITE_VERIFICATION` / `VITE_BING_SITE_VERIFICATION` - Optional static verification `<meta>` tokens (zero third-party scripts or cookies)
 - `VITE_OG_IMAGE_URL` - Optional override URL for social preview images (defaults to `${VITE_SITE_URL}/og-image.svg` when `VITE_SITE_URL` is configured)
 
+### Optional Cookieless Analytics
+
+Telemetry is **disabled by default** (`VITE_ANALYTICS_PROVIDER=none`), injecting zero analytics scripts and sending zero network requests out of the box. Google Analytics (GA4) and cookie-based trackers are intentionally excluded to preserve Shipri's privacy-first architecture.
+
+Operators who want aggregate visitor counts without cookies or consent banners can opt in via build-time environment variables:
+
+- `VITE_ANALYTICS_PROVIDER` - `none` (default), `umami`, or `plausible`
+- `VITE_UMAMI_SCRIPT_URL` / `VITE_UMAMI_WEBSITE_ID` - HTTPS (or localhost HTTP) script URL and UUID website ID for Umami; automatic tracking is disabled (`data-auto-track="false"`) and routed through `sanitizeAnalyticsPath`
+- `VITE_PLAUSIBLE_SCRIPT_URL` / `VITE_PLAUSIBLE_DOMAIN` - Manual Plausible script URL (`script.manual.js`) and hostname
+
+Every tracked route passes through `sanitizeAnalyticsPath`, mapping `/<CODE>` room routes to `/room` and stripping `#hash` fragments and `?query` parameters. Filenames, file sizes, hashes, safety fingerprints, room codes, and keys are never reported.
+
 ## Security
 
 Shipri's security model is documented before implementation so that cryptographic and privacy boundaries are explicit. See:
