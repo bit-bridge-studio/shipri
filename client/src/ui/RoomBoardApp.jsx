@@ -77,7 +77,7 @@ function formatPeerBanner(state) {
   return 'Reconnecting to peer';
 }
 
-export default function RoomBoardApp({ controller, initialState } = {}) {
+export default function RoomBoardApp({ controller, initialState, analytics } = {}) {
   const internalControllerRef = useRef(null);
   const fileInputRef = useRef(null);
   const qrToggleRef = useRef(null);
@@ -92,6 +92,8 @@ export default function RoomBoardApp({ controller, initialState } = {}) {
     }
     return createInitialRoomBoardUiState(initialState);
   });
+  const hasActiveRoom = Boolean(uiState.roomId);
+  const prevHasActiveRoomRef = useRef(hasActiveRoom);
 
   useEffect(() => {
     if (initialState && !controller) {
@@ -140,6 +142,14 @@ export default function RoomBoardApp({ controller, initialState } = {}) {
       robotsMeta.setAttribute('content', initialContent);
     };
   }, [uiState.roomId]);
+  useEffect(() => {
+    const previous = prevHasActiveRoomRef.current;
+    prevHasActiveRoomRef.current = hasActiveRoom;
+    if (!analytics?.enabled || previous === hasActiveRoom) {
+      return;
+    }
+    analytics.trackPageView(hasActiveRoom ? '/room' : '/');
+  }, [analytics, hasActiveRoom]);
   const isConnected = uiState.connectionStatus === 'connected';
   const showShareControls = Boolean(uiState.hasShareUrl || uiState.shareUrl);
   const qrPayload = useMemo(() => {
