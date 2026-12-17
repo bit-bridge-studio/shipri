@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Shipri — Absolute Privacy P2P File Sharing</title>
+    <title>Shipri - End-to-End Encrypted P2P File Sharing</title>
     <!-- Outfit Font from Google Fonts for premium feel -->
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -11,6 +11,17 @@
   </head>
   <body>
     <div id="root"></div>
+    <noscript>
+      <section aria-label="About Shipri">
+        <h1>Shipri - End-to-End Encrypted P2P File Sharing</h1>
+        <p>
+          Transfer files directly between browsers over WebRTC with hybrid post-quantum
+          ECDH P-256 + ML-KEM-768 key agreement and AES-256-GCM encryption. Files never
+          upload to server storage, no account is required, and local network peers can
+          connect directly over LAN. JavaScript must be enabled to run the app.
+        </p>
+      </section>
+    </noscript>
     <script type="module" src="/src/main.jsx"></script>
   </body>
 </html>
