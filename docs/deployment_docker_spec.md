@@ -515,6 +515,15 @@ interface FullBackendDeploymentEnv {
 
   // Build-time signaling origin baked into static Vite client assets (no secrets).
   VITE_SIGNALING_URL: string;
+
+  // Optional build-time branding and SEO/GEO controls for production domains and forks.
+  VITE_SITE_URL?: string;
+  VITE_SITE_NAME?: string;
+  VITE_SITE_DESCRIPTION?: string;
+  VITE_ALLOW_INDEXING?: boolean; // Defaults to false (noindex, nofollow; robots.txt Disallow: /)
+  VITE_GOOGLE_SITE_VERIFICATION?: string;
+  VITE_BING_SITE_VERIFICATION?: string;
+  VITE_OG_IMAGE_URL?: string;
 }
 ```
 

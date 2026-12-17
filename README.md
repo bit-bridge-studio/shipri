@@ -68,6 +68,18 @@ npm run dev
 
 Environment templates are available in `client/.env.example` and `server/.env.example`.
 
+## Self-Hosting, Branding, SEO & GEO
+
+By default, builds keep crawler indexing disabled (`VITE_ALLOW_INDEXING=false` and `SHIPRI_ROBOTS_HEADER="noindex, nofollow"`) so local setups, staging instances, and private forks are never indexed unintentionally. There are zero hardcoded production domains in the client build.
+
+To configure branding and search/AI discovery (SEO & GEO) for a public deployment or fork, set the optional `VITE_*` build arguments in your root `.env` (or `client/.env`) before rebuilding:
+
+- `VITE_SITE_URL` - Canonical HTTP(S) origin (for example `https://shipri.us`) used for `<link rel="canonical">`, Open Graph URLs, `sitemap.xml`, and `llms.txt`
+- `VITE_SITE_NAME` / `VITE_SITE_DESCRIPTION` - Brand name and summary for `<title>`, Open Graph/Twitter cards, `manifest.webmanifest`, and Schema.org JSON-LD (`WebApplication` + `FAQPage`)
+- `VITE_ALLOW_INDEXING` - Set to `true` (and set `SHIPRI_ROBOTS_HEADER="index, follow"` on the proxy) to emit `robots.txt` allowing `/` while keeping `/health`, `/ready`, `/metrics`, and `/socket.io/` disallowed (active room tabs still enforce `noindex, nofollow` dynamically)
+- `VITE_GOOGLE_SITE_VERIFICATION` / `VITE_BING_SITE_VERIFICATION` - Optional static verification `<meta>` tokens (zero third-party scripts or cookies)
+- `VITE_OG_IMAGE_URL` - Optional override URL for social preview images (defaults to `${VITE_SITE_URL}/og-image.svg` when `VITE_SITE_URL` is configured)
+
 ## Security
 
 Shipri's security model is documented before implementation so that cryptographic and privacy boundaries are explicit. See:
