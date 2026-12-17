@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630" fill="none">
+  <rect width="1200" height="630" fill="#0d0f12"/>
+  <radialGradient id="glowLeft" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(210 140) rotate(35) scale(520 380)">
+    <stop stop-color="#00f5d4" stop-opacity="0.22"/>
+    <stop offset="1" stop-color="#0d0f12" stop-opacity="0"/>
+  </radialGradient>
+  <radialGradient id="glowRight" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(990 480) rotate(-25) scale(520 380)">
+    <stop stop-color="#8a2be2" stop-opacity="0.24"/>
+    <stop offset="1" stop-color="#0d0f12" stop-opacity="0"/>
+  </radialGradient>
+  <rect width="1200" height="630" fill="url(#glowLeft)"/>
+  <rect width="1200" height="630" fill="url(#glowRight)"/>
+  <rect x="48" y="48" width="1104" height="534" rx="28" stroke="#ffffff" stroke-opacity="0.14" stroke-width="2"/>
+  <circle cx="132" cy="144" r="18" fill="#00f5d4"/>
+  <path d="M150 144h56" stroke="url(#bridge)" stroke-width="8" stroke-linecap="round"/>
+  <circle cx="224" cy="144" r="18" fill="#8a2be2"/>
+  <text x="114" y="290" fill="#ffffff" font-family="system-ui, -apple-system, Segoe UI, sans-serif" font-size="88" font-weight="700" letter-spacing="-2">Shipri</text>
+  <text x="114" y="362" fill="#9bfef0" font-family="system-ui, -apple-system, Segoe UI, sans-serif" font-size="36" font-weight="500">End-to-End Encrypted P2P File Sharing</text>
+  <text x="114" y="438" fill="#a8b4c4" font-family="system-ui, -apple-system, Segoe UI, sans-serif" font-size="26">Direct WebRTC DataChannels | Hybrid P-256 + ML-KEM-768 | Zero Server Storage</text>
+  <defs>
+    <linearGradient id="bridge" x1="150" y1="144" x2="206" y2="144" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#00f5d4"/>
+      <stop offset="1" stop-color="#8a2be2"/>
+    </linearGradient>
+  </defs>
+</svg>
+

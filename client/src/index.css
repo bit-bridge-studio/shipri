@@ -1412,6 +1412,23 @@ body {
   gap: 0.45rem;
 }
 
+.entry-seo-footer {
+  margin-top: 0.5rem;
+  padding-top: 0.85rem;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.entry-seo-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem 1.25rem;
+  font-size: 0.82rem;
+  color: rgba(215, 224, 234, 0.72);
+}
+
 @media (max-width: 768px) {
   .board-shell {
     padding: 1.25rem;

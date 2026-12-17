@@ -27,6 +27,7 @@ The main screen contains:
 * room connection state (`waiting_for_peer`, `connected`, `reconnecting`), direct vs. relayed (`TURN`) indicator with relay bandwidth notice when relayed, and a compact non-blocking E2EE safety fingerprint pill (`client/src/crypto/safety-fingerprint.js`) rendered in the room header once `peerReady` is active (with an accessible toggleable verification popover explaining out-of-band comparison, clearing immediately on peer disconnect, leave, or rekey);
 * copy-link and offline browser QR controls (`client/src/ui/qr-code.js`, `client/src/ui/RoomBoardApp.jsx`, `client/src/ui/room-board-controller.js`) copying or encoding the clean `/<CODE>` URL locally on demand;
 * room entry controls supporting either canonical `K7M9P` room IDs or clean invite URLs without `#key=` (`parseRoomEntryInput`);
+* a compact entry-screen summary footer (`entry-seo-footer`) rendered only on `/` (while `!roomId`) alongside `<noscript>` metadata, while active room sessions dynamically apply `<meta name="robots" content="noindex, nofollow">` so ephemeral `/<CODE>` rooms stay out of search indexes;
 * a keyboard-accessible drag-and-drop dropzone (`tabIndex={0}`, `Enter`/`Space`) and file picker available to either peer at any time;
 * cards for local files (`Shared by you`) with `Remove` action;
 * cards for decrypted remote files (`Available from peer`) with `Download` action and pre-evaluated browser capability/limit status;
