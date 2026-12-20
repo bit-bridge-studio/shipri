@@ -73,14 +73,24 @@ export function createSignalingServer(options = {}) {
   const logger = options?.logger ?? createSafeLogger();
 
   const app = express();
+  app.disable('x-powered-by');
   app.set('trust proxy', config.trustProxy);
+  app.use((_req, res, next) => {
+    res.set('X-Content-Type-Options', 'nosniff');
+    res.set('X-Frame-Options', 'DENY');
+    res.set('Referrer-Policy', 'no-referrer');
+    res.set(
+      'Content-Security-Policy',
+      "default-src 'none'; frame-ancestors 'none'",
+    );
+    next();
+  });
   app.use(
     cors({
       origin: config.allowedOrigins,
       methods: ['GET', 'POST'],
     }),
   );
-  app.use(express.json());
 
   const httpServer = createServer(app);
   const io = new Server(httpServer, {
