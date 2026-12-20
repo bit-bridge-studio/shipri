@@ -513,6 +513,9 @@ interface FullBackendDeploymentEnv {
   // Public Caddy site address (e.g., shipri.app for production vs poc.shipri.app for POC staging).
   CADDY_SITE_ADDRESS: string;
 
+  // Configurable Content-Security-Policy emitted by Caddy and client Nginx (default strict self-origin).
+  SHIPRI_CSP_HEADER?: string;
+
   // Build-time signaling origin baked into static Vite client assets (no secrets).
   VITE_SIGNALING_URL: string;
 
@@ -639,4 +642,4 @@ Both `docker-compose.yml` and `docker-compose.prod.yml` include optional `umami-
 3. **DNS, TLS, and Client Connection**:
    * Point a dedicated analytics subdomain (for example `stats.shipri.us`) at the host and configure your reverse proxy (`nginx-proxy` / Caddy) with TLS to forward HTTPS requests to `shipri-umami:3000`.
    * Sign into the Umami dashboard, rotate the default `admin` password immediately, create the site entry, and copy the website UUID.
-   * Set `VITE_ANALYTICS_PROVIDER=umami`, `VITE_UMAMI_SCRIPT_URL=https://stats.shipri.us/script.js`, and `VITE_UMAMI_WEBSITE_ID=<uuid>` in `.env`, then rebuild `shipri-client`.
+   * Set `VITE_ANALYTICS_PROVIDER=umami`, `VITE_UMAMI_SCRIPT_URL=https://stats.shipri.us/script.js`, and `VITE_UMAMI_WEBSITE_ID=<uuid>` in `.env`, add `https://stats.shipri.us` to `script-src` in `SHIPRI_CSP_HEADER`, then rebuild `shipri-client`.

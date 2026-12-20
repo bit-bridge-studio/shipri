@@ -37,6 +37,7 @@ RUN npm run build
 FROM nginx:1.25-alpine
 ENV SHIPRI_ENV_HEADER=poc-staging
 ENV SHIPRI_ROBOTS_HEADER="noindex, nofollow"
+ENV SHIPRI_CSP_HEADER="default-src 'self'; base-uri 'none'; object-src 'none'; frame-ancestors 'none'; frame-src 'none'; form-action 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; worker-src 'self' blob:; connect-src 'self' https: wss:"
 ENV NGINX_ENVSUBST_FILTER=^SHIPRI_
 COPY --from=build /app/dist /usr/share/nginx/html
 # Custom nginx template to route /health, /ready, /socket.io/, and SPA assets

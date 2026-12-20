@@ -22,6 +22,7 @@ services:
     environment:
       - SHIPRI_ENV_HEADER=${SHIPRI_ENV_HEADER:-poc-staging}
       - SHIPRI_ROBOTS_HEADER=${SHIPRI_ROBOTS_HEADER:-noindex, nofollow}
+      - "SHIPRI_CSP_HEADER=${SHIPRI_CSP_HEADER:-default-src 'self'; base-uri 'none'; object-src 'none'; frame-ancestors 'none'; frame-src 'none'; form-action 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; worker-src 'self' blob:; connect-src 'self' https: wss:}"
     expose:
       - "80"
     depends_on:

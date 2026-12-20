@@ -85,4 +85,19 @@ describe('GET /health', () => {
     expect(rawText.toLowerCase()).not.toContain('token');
     expect(rawText.toLowerCase()).not.toContain('credential');
   });
+
+  test('sets strict defensive HTTP headers and omits x-powered-by on /health, /ready, and /metrics (#171)', async () => {
+    const server = await startIsolatedServer(undefined, servers);
+
+    for (const endpoint of ['/health', '/ready', '/metrics']) {
+      const response = await fetch(`${server.baseUrl}${endpoint}`);
+      expect(response.headers.get('x-powered-by')).toBeNull();
+      expect(response.headers.get('x-content-type-options')).toBe('nosniff');
+      expect(response.headers.get('x-frame-options')).toBe('DENY');
+      expect(response.headers.get('referrer-policy')).toBe('no-referrer');
+      expect(response.headers.get('content-security-policy')).toBe(
+        "default-src 'none'; frame-ancestors 'none'",
+      );
+    }
+  });
 });

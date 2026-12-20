@@ -160,3 +160,17 @@ Visiting Shipri in a browser must not leak client IP addresses, `User-Agent` hea
 * **Local `system-ui` Typography**: `client/src/index.css` renders the interface using a native local `system-ui` font stack rather than fetching remote font stylesheets or binaries, matching the existing UI hierarchy with zero external font requests.
 * **Offline Local Assets**: Icons, social preview artwork (`favicon.svg`, `og-image.svg`), and invite QR codes are served locally or rendered client-side via SVG without external image or QR APIs.
 * **Automated Verification**: `client/test/privacy-assets.test.js` enforces the absence of third-party font/CDN URLs in `client/index.html` and `client/src/`, while `client/e2e/setup-smoke.e2e.js` asserts zero external HTTP(S) network requests occur during normal app load and P2P room transfers.
+
+---
+
+## 8. HTTP Security Headers & Express Surface Hardening
+
+To defend client-side E2EE rooms against XSS, clickjacking, MIME sniffing, and referrer leakage:
+
+* **Static Proxy & Client Headers (`client/nginx.conf`, `Caddyfile`)**:
+  * Emit `Content-Security-Policy` (parameterized via `SHIPRI_CSP_HEADER`), `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, and `Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=(), interest-cohort=()` on all responses (`always` at server level in Nginx with zero `location`-level `add_header` overrides).
+  * Default `SHIPRI_CSP_HEADER`: `default-src 'self'; base-uri 'none'; object-src 'none'; frame-ancestors 'none'; frame-src 'none'; form-action 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; worker-src 'self' blob:; connect-src 'self' https: wss:`.
+  * Operators enabling cross-origin opt-in analytics (Umami or Plausible) extend `script-src` in `SHIPRI_CSP_HEADER` via `.env` without modifying container files.
+* **Signaling Express Hardening (`server/src/server.js`)**:
+  * Disables `X-Powered-By` (`app.disable('x-powered-by')`), removes unused `express.json()` body parsing, and emits `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, and `Content-Security-Policy: default-src 'none'; frame-ancestors 'none'` on HTTP responses.
+* **Automated Verification**: Verified by `server/test/deployment-config.test.js` and `server/test/health.test.js`.
