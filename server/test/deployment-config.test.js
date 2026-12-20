@@ -211,4 +211,51 @@ describe('BE-5 reproducible Docker and deployment configuration', () => {
       )?.[1] ?? '';
     expect(prodUmamiBlock).toContain('nginx-proxy');
   });
+
+  test('emits strict HTTP security headers and configurable CSP across Nginx, Caddy, Dockerfile, and Compose (#171)', () => {
+    const nginxConf = readRepoFile('client/nginx.conf');
+    const caddyfile = readRepoFile('Caddyfile');
+    const clientDockerfile = readRepoFile('client/Dockerfile');
+    const standaloneCompose = readRepoFile('docker-compose.yml');
+    const prodCompose = readRepoFile('docker-compose.prod.yml');
+
+    const requiredCspDirectives = [
+      "default-src 'self'",
+      "base-uri 'none'",
+      "object-src 'none'",
+      "frame-ancestors 'none'",
+      "frame-src 'none'",
+      "form-action 'self'",
+      "script-src 'self'",
+      "style-src 'self' 'unsafe-inline'",
+      "img-src 'self' data: blob:",
+      "font-src 'self'",
+      "worker-src 'self' blob:",
+      "connect-src 'self' https: wss:",
+    ];
+
+    expect(nginxConf).toContain('add_header Content-Security-Policy "${SHIPRI_CSP_HEADER}" always;');
+    expect(nginxConf).toContain('add_header X-Frame-Options "DENY" always;');
+    expect(nginxConf).toContain('add_header X-Content-Type-Options "nosniff" always;');
+    expect(nginxConf).toContain('add_header Referrer-Policy "no-referrer" always;');
+    expect(nginxConf).toContain('add_header Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=(), usb=(), interest-cohort=()" always;');
+
+    const locationBlocks = nginxConf.split('location ').slice(1);
+    for (const block of locationBlocks) {
+      expect(block).not.toContain('add_header');
+    }
+
+    expect(caddyfile).toContain('Content-Security-Policy "{$SHIPRI_CSP_HEADER:');
+    expect(caddyfile).toContain('X-Frame-Options "DENY"');
+    expect(caddyfile).toContain('X-Content-Type-Options "nosniff"');
+    expect(caddyfile).toContain('Referrer-Policy "no-referrer"');
+    expect(caddyfile).toContain('Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=(), usb=(), interest-cohort=()"');
+
+    for (const fileText of [caddyfile, clientDockerfile, standaloneCompose, prodCompose]) {
+      expect(fileText).toContain('SHIPRI_CSP_HEADER');
+      for (const directive of requiredCspDirectives) {
+        expect(fileText).toContain(directive);
+      }
+    }
+  });
 });
