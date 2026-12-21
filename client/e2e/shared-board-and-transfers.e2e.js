@@ -239,4 +239,74 @@ test.describe('Secure shared room-board & bidirectional transfers E2E (ticket [5
       await harness.close();
     }
   });
+
+  test('downloads all eligible remote files sequentially into one folder via showDirectoryPicker (#176)', async ({
+    browser,
+  }) => {
+    const harness = await startPeerRoomHarness({ browser });
+    try {
+      const { peerA, peerB } = harness;
+      await connectTwoPeers(harness);
+
+      const f1 = await dropVirtualFile(peerA.page, {
+        name: 'batch-alpha.bin',
+        sizeBytes: 64 * 1024 + 13,
+        seed: 501,
+      });
+      const f2 = await dropVirtualFile(peerA.page, {
+        name: 'batch-beta.bin',
+        sizeBytes: 48 * 1024 + 7,
+        seed: 502,
+      });
+      const f3 = await dropVirtualFile(peerA.page, {
+        name: 'batch-gamma.bin',
+        sizeBytes: 32 * 1024 + 3,
+        seed: 503,
+      });
+
+      for (const name of ['batch-alpha.bin', 'batch-beta.bin', 'batch-gamma.bin']) {
+        await expect(
+          peerB.page.getByRole('button', { name: `Download ${name}` }),
+        ).toBeEnabled();
+      }
+
+      const downloadAllBtn = peerB.page.getByRole('button', {
+        name: 'Download All',
+      });
+      await expect(downloadAllBtn).toBeVisible();
+      await downloadAllBtn.click();
+
+      for (const name of ['batch-alpha.bin', 'batch-beta.bin', 'batch-gamma.bin']) {
+        await expect(
+          peerB.page
+            .locator('li.transfer-row', { hasText: name })
+            .locator('.transfer-state-label'),
+        ).toHaveText('Completed');
+      }
+
+      const dirCalls = await peerB.page.evaluate(
+        () => window.__shipriE2E.directoryPickerCalls,
+      );
+      expect(dirCalls).toBe(1);
+
+      const saved = await peerB.getSavedFiles();
+      expect(saved).toHaveLength(3);
+      for (const expected of [
+        { name: 'batch-alpha.bin', file: f1 },
+        { name: 'batch-beta.bin', file: f2 },
+        { name: 'batch-gamma.bin', file: f3 },
+      ]) {
+        const match = saved.find((s) => s.suggestedName === expected.name);
+        expect(match).toBeTruthy();
+        expect(match.viaDirectoryPicker).toBe(true);
+        expect(match.sha256ChainHex).toBe(expected.file.streamDigestHex);
+        expect(Buffer.compare(match.bytes, expected.file.bytes)).toBe(0);
+      }
+
+      expect(peerA.pageErrors).toEqual([]);
+      expect(peerB.pageErrors).toEqual([]);
+    } finally {
+      await harness.close();
+    }
+  });
 });
