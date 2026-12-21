@@ -1096,6 +1096,57 @@ body {
   font-size: 1rem;
 }
 
+.board-room-id-btn {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.22rem 0.55rem;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.05);
+  color: inherit;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.board-room-id-btn:hover,
+.board-room-id-btn:focus-visible {
+  border-color: rgba(0, 245, 212, 0.55);
+  background: rgba(0, 245, 212, 0.1);
+}
+
+.board-code-copied {
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: #00f5d4;
+}
+
+.copy-fallback-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.65rem;
+  padding: 0.75rem 0.9rem;
+  border-radius: 12px;
+  border: 1px solid rgba(244, 211, 125, 0.35);
+  background: rgba(244, 211, 125, 0.08);
+}
+
+.copy-fallback-label {
+  font-size: 0.85rem;
+  color: #f4d37d;
+}
+
+.copy-fallback-input {
+  flex: 1 1 220px;
+  min-width: 160px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
+.board-clear-finished-btn {
+  padding: 0.32rem 0.72rem;
+  font-size: 0.8rem;
+}
+
 .board-room-actions {
   display: flex;
   flex-wrap: wrap;

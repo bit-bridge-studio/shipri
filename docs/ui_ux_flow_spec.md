@@ -25,13 +25,13 @@ The joining peer opens the clean link or enters the five-character code. Entry t
 The main screen contains:
 
 * room connection state (`waiting_for_peer`, `connected`, `reconnecting`), direct vs. relayed (`TURN`) indicator with relay bandwidth notice when relayed, and a compact non-blocking E2EE safety fingerprint pill (`client/src/crypto/safety-fingerprint.js`) rendered in the room header once `peerReady` is active (with an accessible toggleable verification popover explaining out-of-band comparison, clearing immediately on peer disconnect, leave, or rekey);
-* copy-link and offline browser QR controls (`client/src/ui/qr-code.js`, `client/src/ui/RoomBoardApp.jsx`, `client/src/ui/room-board-controller.js`) copying or encoding the clean `/<CODE>` URL locally on demand;
-* room entry controls supporting either canonical `K7M9P` room IDs or clean invite URLs without `#key=` (`parseRoomEntryInput`);
+* clickable five-character room code copy button (`Copy room code <CODE>` with inline `Copied` feedback), copy-link, conditional native `Share` button (`navigator.share` when supported, ignoring `AbortError`), and offline browser QR controls (`client/src/ui/qr-code.js`, `client/src/ui/RoomBoardApp.jsx`, `client/src/ui/room-board-controller.js`) copying or encoding the clean `/<CODE>` URL locally on demand; when `navigator.clipboard.writeText` is unavailable or rejected, a non-destructive read-only selectable fallback bar appears instead of failing silently;
+* room entry controls normalizing typed five-character codes (trimming whitespace and uppercasing while preserving pasted URLs via `normalizeJoinInputValue`) and supporting either canonical `K7M9P` room IDs or clean invite URLs without `#key=` (`parseRoomEntryInput`);
 * a compact entry-screen summary footer (`entry-seo-footer`) rendered only on `/` (while `!roomId`) alongside `<noscript>` metadata, while active room sessions dynamically apply `<meta name="robots" content="noindex, nofollow">` so ephemeral `/<CODE>` rooms stay out of search indexes;
 * a keyboard-accessible drag-and-drop dropzone (`tabIndex={0}`, `Enter`/`Space`) and file picker available to either peer at any time;
 * cards for local files (`Shared by you`) with `Remove` action;
 * cards for decrypted remote files (`Available from peer`) with `Download` action and pre-evaluated browser capability/limit status;
-* independent transfer progress rows for outgoing and incoming transfers.
+* independent transfer progress rows for outgoing and incoming transfers with unified binary byte units (`B`, `KiB`, `MiB`, `GiB`, `TiB` via `formatBinaryBytes` in `capability-limits.js`) and a `Clear finished` button whenever completed, cancelled, failed, or rejected rows exist.
 
 File metadata (`fileName`, `fileSize`, `fileType`) is displayed only after local AES-GCM decryption (`shipri-board-metadata-v1`). A remote file card never implies that the file is uploaded to or stored on the backend server.
 
@@ -77,7 +77,7 @@ Each transfer row is keyed by `transferId` and displays:
 ## 5. Connection, Reconnection & Failure States
 
 * When alone (`waiting_for_peer`), the room board stays usable for adding local files and displays `Waiting for another peer`.
-* In legacy fragment-key rooms, when the remote peer disconnects (`peer:left`), remote file cards transition to `unavailable_reconnecting` and active/paused transfers enter `paused_reconnecting` for the 60-second grace window (`RECONNECT_BOARD_GRACE_MS = 60000`). In keyless hybrid rooms, both peers discard the old board and transfer state when the key is invalidated. The waiting creator rotates its ephemeral key; after reconnecting, peers share files again under the new key.
+* In legacy fragment-key rooms, when the remote peer disconnects (`peer:left`), remote file cards transition to `unavailable_reconnecting` and active/paused transfers enter `paused_reconnecting` for the 60-second grace window (`RECONNECT_BOARD_GRACE_MS = 60000`), with the room banner displaying a live countdown of remaining reconnect seconds computed from `remoteGraceEndsAt`. In keyless hybrid rooms, both peers discard the old board and transfer state when the key is invalidated. The waiting creator rotates its ephemeral key; after reconnecting, peers share files again under the new key.
 * Reconnection restores the encrypted board via `PEER_HELLO` + `BOARD_SYNC` and resumes eligible transfers via `RESUME_REQUEST` / `RESUME_ACCEPTED` with cryptographic epoch rotation from the last persisted chunk.
 * A failed, rejected, or cancelled transfer isolates its error state strictly to its own progress row.
 * Keyboard navigation, visible focus rings, ARIA live status announcements (`role="status"` / `aria-live="polite"`), and responsive mobile/desktop layouts are required for every board and transfer action.

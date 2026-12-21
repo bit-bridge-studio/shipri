@@ -26,19 +26,32 @@ const UNSUPPORTED_GUIDANCE = Object.freeze({
     'This browser does not support window.showSaveFilePicker() for direct-to-disk streaming. Use desktop Chromium (Chrome, Edge, Brave, Opera) over HTTPS or localhost; Service Worker and IndexedDB fallbacks are not enabled.',
 });
 
+export function formatBinaryBytes(bytes) {
+  if (typeof bytes !== 'number' || !Number.isFinite(bytes) || bytes < 0) {
+    return '0 B';
+  }
+  if (bytes < 1024) {
+    return `${bytes} B`;
+  }
+  if (bytes < 1024 ** 2) {
+    return `${(bytes / 1024).toFixed(1)} KiB`;
+  }
+  if (bytes < 1024 ** 3) {
+    return `${(bytes / 1024 ** 2).toFixed(1)} MiB`;
+  }
+  if (bytes < 1024 ** 4) {
+    return `${(bytes / 1024 ** 3).toFixed(2)} GiB`;
+  }
+  const tb = bytes / 1024 ** 4;
+  return `${Number.isInteger(tb) ? tb : tb.toFixed(2)} TiB`;
+}
+
 function formatLimitBytes(bytes) {
   if (typeof bytes !== 'number' || !Number.isFinite(bytes) || bytes < 0) {
     return '0 bytes';
   }
-  if (bytes >= 1024 ** 4) {
-    const tb = bytes / 1024 ** 4;
-    return `${Number.isInteger(tb) ? tb : tb.toFixed(2)} TiB (${bytes} bytes)`;
-  }
-  if (bytes >= 1024 ** 3) {
-    return `${(bytes / 1024 ** 3).toFixed(2)} GiB (${bytes} bytes)`;
-  }
-  if (bytes >= 1024 ** 2) {
-    return `${(bytes / 1024 ** 2).toFixed(1)} MiB (${bytes} bytes)`;
+  if (bytes >= 1024) {
+    return `${formatBinaryBytes(bytes)} (${bytes} bytes)`;
   }
   return `${bytes} bytes`;
 }

@@ -83,6 +83,7 @@ export function createRemoteFileBoard({
   graceWindowMs = RECONNECT_BOARD_GRACE_MS,
   setTimeoutFn = globalThis.setTimeout,
   clearTimeoutFn = globalThis.clearTimeout,
+  nowFn = Date.now,
   onChange,
   onError,
 } = {}) {
@@ -107,6 +108,7 @@ export function createRemoteFileBoard({
   let syncState = 'empty';
   let generation = 0;
   let graceTimer = null;
+  let graceEndsAt = null;
   let queue = Promise.resolve();
   const entries = new Map();
 
@@ -125,6 +127,10 @@ export function createRemoteFileBoard({
     return syncState;
   }
 
+  function getGraceEndsAt() {
+    return graceEndsAt;
+  }
+
   function emitChange() {
     if (!disposed && typeof onChange === 'function') {
       onChange(getEntries(), syncState);
@@ -138,6 +144,7 @@ export function createRemoteFileBoard({
   }
 
   function cancelGraceTimer() {
+    graceEndsAt = null;
     if (graceTimer !== null) {
       clearTimeoutFn(graceTimer);
       graceTimer = null;
@@ -346,9 +353,11 @@ export function createRemoteFileBoard({
       entries.set(fileId, freezeEntry(fileId, entry, 'unavailable_reconnecting'));
     }
     syncState = 'peer_disconnected_grace';
+    graceEndsAt = nowFn() + graceWindowMs;
 
     graceTimer = setTimeoutFn(() => {
       graceTimer = null;
+      graceEndsAt = null;
       if (disposed || syncState !== 'peer_disconnected_grace') {
         return;
       }
@@ -392,6 +401,7 @@ export function createRemoteFileBoard({
     getEntries,
     getEntry,
     getSyncState,
+    getGraceEndsAt,
     clear,
     dispose,
   });
