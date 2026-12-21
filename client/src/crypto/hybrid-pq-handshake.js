@@ -5,7 +5,7 @@ import { computeSafetyFingerprint } from './safety-fingerprint.js';
 
 export const HYBRID_SCHEME = 'hybrid-p256-mlkem768';
 const encoder = new TextEncoder();
-const info = 'shipri-hybrid-p256-mlkem768-v1';
+const info = 'shipri-hybrid-p256-mlkem768-v2';
 
 function coordinate(value) {
   return BigInt('0x' + Array.from(decodeBase64Url(value), byte => byte.toString(16).padStart(2, '0')).join(''));
@@ -32,6 +32,31 @@ function sanitize(bundle, field, size) {
 
 export const sanitizeHybridCreatorBundle = value => sanitize(value, 'mlKemPublicKey', 1184);
 export const sanitizeHybridJoinerBundle = value => sanitize(value, 'mlKemCipherText', 1088);
+
+export async function computeHybridTranscriptHash({
+  roomId,
+  creatorBundle,
+  joinerBundle,
+  subtle = globalThis.crypto?.subtle,
+} = {}) {
+  const creator = sanitizeHybridCreatorBundle(creatorBundle);
+  const joiner = sanitizeHybridJoinerBundle(joinerBundle);
+  if (
+    !subtle ||
+    typeof subtle.digest !== 'function' ||
+    !creator ||
+    !joiner ||
+    typeof roomId !== 'string' ||
+    !/^[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{5}$/.test(roomId)
+  ) {
+    throw new Error('Invalid hybrid handshake transcript');
+  }
+  const transcriptBytes = encoder.encode(
+    `${HYBRID_SCHEME}\n${roomId}\n${creator.ecdhPublicKeyJwk.x}.${creator.ecdhPublicKeyJwk.y}\n${joiner.ecdhPublicKeyJwk.x}.${joiner.ecdhPublicKeyJwk.y}\n${creator.mlKemPublicKey}\n${joiner.mlKemCipherText}\n`,
+  );
+  const digest = await subtle.digest('SHA-256', transcriptBytes);
+  return new Uint8Array(digest);
+}
 
 export function createHybridPqSession() {
   let sessionGeneration = 0;
@@ -102,8 +127,18 @@ export function createHybridPqSession() {
       const key = await subtle.importKey('raw', ikm, 'HKDF', false, ['deriveBits']);
       ikm.fill(0);
       check(generation);
+      const creatorBundle = kem ? bundle : peer;
+      const joinerBundle = kem ? peer : bundle;
+      const transcriptHash = track(
+        await computeHybridTranscriptHash({
+          roomId,
+          creatorBundle,
+          joinerBundle,
+          subtle,
+        }),
+      );
       const derive = label => subtle.deriveBits({
-        name: 'HKDF', hash: 'SHA-256', salt: encoder.encode(roomId), info: encoder.encode(label),
+        name: 'HKDF', hash: 'SHA-256', salt: transcriptHash, info: encoder.encode(label),
       }, key, 256);
       // ML-KEM implicitly rejects corrupt ciphertexts by returning a different secret.
       const confirmation = track(new Uint8Array(await derive(info + '-joiner-confirmation')));
@@ -114,8 +149,6 @@ export function createHybridPqSession() {
         if (diff) throw new Error('Hybrid key confirmation failed');
       }
       const masterKeyBytes = track(new Uint8Array(await derive(info)));
-      const creatorBundle = kem ? bundle : peer;
-      const joinerBundle = kem ? peer : bundle;
       const safetyFingerprint = await computeSafetyFingerprint({
         roomId,
         creatorBundle,
