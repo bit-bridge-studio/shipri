@@ -4,7 +4,12 @@ import { generateMemberId } from '../src/crypto/fragment-key.js';
 import { createChunkCryptoProcessor } from '../src/workers/chunk-worker-client.js';
 import { encodeBase64Url } from '../src/crypto/base64url.js';
 import { expect, it, vi } from 'vitest';
-import { createHybridPqSession, sanitizeHybridCreatorBundle, sanitizeHybridJoinerBundle } from '../src/crypto/hybrid-pq-handshake.js';
+import {
+  computeHybridTranscriptHash,
+  createHybridPqSession,
+  sanitizeHybridCreatorBundle,
+  sanitizeHybridJoinerBundle,
+} from '../src/crypto/hybrid-pq-handshake.js';
 
 async function setup(roomId = 'K7M9P') {
   const a = createHybridPqSession();
@@ -117,5 +122,103 @@ it('uses hybrid keys directly in the chunk worker', async () => {
     a.dispose();
     b.dispose();
     await worker.dispose();
+  }
+});
+
+it('binds full transcript into SHA-256 digest and HKDF outputs even when shared secrets are unchanged (#173)', async () => {
+  const { a, b, creator, reply } = await setup('K7M9P');
+  const { a: a2, b: b2, creator: otherCreator, reply: otherReply } = await setup('K7M9P');
+  try {
+    const base = await computeHybridTranscriptHash({
+      roomId: 'K7M9P',
+      creatorBundle: creator,
+      joinerBundle: reply.bundle,
+    });
+    expect(base).toBeInstanceOf(Uint8Array);
+    expect(base.byteLength).toBe(32);
+
+    const mutatedRoom = await computeHybridTranscriptHash({
+      roomId: 'K7M9Q',
+      creatorBundle: creator,
+      joinerBundle: reply.bundle,
+    });
+    const mutatedCreatorEcdh = await computeHybridTranscriptHash({
+      roomId: 'K7M9P',
+      creatorBundle: { ...creator, ecdhPublicKeyJwk: otherCreator.ecdhPublicKeyJwk },
+      joinerBundle: reply.bundle,
+    });
+    const mutatedJoinerEcdh = await computeHybridTranscriptHash({
+      roomId: 'K7M9P',
+      creatorBundle: creator,
+      joinerBundle: { ...reply.bundle, ecdhPublicKeyJwk: otherReply.bundle.ecdhPublicKeyJwk },
+    });
+    const mutatedKemPk = await computeHybridTranscriptHash({
+      roomId: 'K7M9P',
+      creatorBundle: { ...creator, mlKemPublicKey: otherCreator.mlKemPublicKey },
+      joinerBundle: reply.bundle,
+    });
+    const mutatedKemCt = await computeHybridTranscriptHash({
+      roomId: 'K7M9P',
+      creatorBundle: creator,
+      joinerBundle: { ...reply.bundle, mlKemCipherText: otherReply.bundle.mlKemCipherText },
+    });
+
+    for (const digest of [
+      mutatedRoom,
+      mutatedCreatorEcdh,
+      mutatedJoinerEcdh,
+      mutatedKemPk,
+      mutatedKemCt,
+    ]) {
+      expect(digest).not.toEqual(base);
+    }
+
+    // Hold ECDH shared secret and ML-KEM randomness constant to prove HKDF binds public keys directly
+    const subtle = globalThis.crypto.subtle;
+    const origDeriveBits = subtle.deriveBits.bind(subtle);
+    const deriveSpy = vi.spyOn(subtle, 'deriveBits').mockImplementation((alg, key, len) => {
+      if (alg?.name === 'ECDH') {
+        return Promise.resolve(new Uint8Array(32).fill(0x42).buffer);
+      }
+      return origDeriveBits(alg, key, len);
+    });
+    const encapRandom = vi.spyOn(globalThis.crypto, 'getRandomValues').mockImplementation(bytes => bytes.fill(3));
+    try {
+      const s1a = createHybridPqSession();
+      const s1b = createHybridPqSession();
+      const c1 = await s1a.start(true);
+      await s1b.start(false);
+      const r1 = await s1b.complete('K7M9P', c1);
+
+      const s2a = createHybridPqSession();
+      const s2b = createHybridPqSession();
+      const c2 = await s2a.start(true);
+      await s2b.start(false);
+      const r2 = await s2b.complete('K7M9P', c2);
+
+      // Identical ML-KEM keys/ciphertext and ECDH secret, yet different public ECDH keys
+      // MUST produce different confirmation proofs and master keys via transcript-bound HKDF.
+      expect(c1.mlKemPublicKey).toBe(c2.mlKemPublicKey);
+      expect(r1.bundle.mlKemCipherText).toBe(r2.bundle.mlKemCipherText);
+      expect(c1.ecdhPublicKeyJwk).not.toEqual(c2.ecdhPublicKeyJwk);
+      expect(r1.proof).not.toBe(r2.proof);
+      expect(r1.masterKeyBytes).not.toEqual(r2.masterKeyBytes);
+
+      await expect(s1a.complete('K7M9P', r2.bundle, r2.proof)).rejects.toThrow(
+        'Hybrid key confirmation failed',
+      );
+      s1a.dispose();
+      s1b.dispose();
+      s2a.dispose();
+      s2b.dispose();
+    } finally {
+      deriveSpy.mockRestore();
+      encapRandom.mockRestore();
+    }
+  } finally {
+    a.dispose();
+    b.dispose();
+    a2.dispose();
+    b2.dispose();
   }
 });
