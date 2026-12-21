@@ -63,6 +63,7 @@ Removing a local advertisement emits `FILE_REMOVE` and removes the card from bot
 The MVP permits at most **one active or paused transfer per direction** (`ownerMemberId -> downloaderMemberId`), while allowing simultaneous opposite-direction transfers:
 * While an incoming transfer from the remote peer is `requesting`, `active`, `paused_by_user`, `paused_reconnecting`, or `resuming`, clicking `Download` on another remote file is disabled with clear inline guidance (`Finish or cancel the current download before starting another`), and any race-condition `DOWNLOAD_REJECTED` (`reason: "BUSY"`) surfaces non-destructive feedback without interrupting the active transfer.
 * Outgoing transfers requested by the remote peer run independently in their own progress row without blocking incoming downloads.
+* While any transfer is in `requesting`, `active`, or `resuming` state, `client/src/ui/transfer-guard.js` registers a `beforeunload` confirmation handler to prevent accidental tab close/reload, requests `navigator.wakeLock.request('screen')` when supported (re-acquiring on `visibilitychange` back to `visible`), and displays aggregate weighted progress in `document.title` (for example `[42%] Shipri`) without exposing filenames or room codes. Once all transfers pause, complete, fail, cancel, or the user leaves the room, listeners are removed, the wake lock is released, and the original title is restored.
 
 ### 4.3. Independent Transfer Progress Rows
 Each transfer row is keyed by `transferId` and displays:
