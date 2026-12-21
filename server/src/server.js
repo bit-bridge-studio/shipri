@@ -9,7 +9,12 @@ import {
   createNetworkGroupResolver,
   getNearbyChannelName,
 } from './nearby.js';
-import { createRoomCreateRateLimiter, createRoomJoinRateLimiter, resolveClientIp } from './rate-limit.js';
+import {
+  createRoomCreateRateLimiter,
+  createRoomJoinRateLimiter,
+  normalizeRateLimitKey,
+  resolveClientIp,
+} from './rate-limit.js';
 import { verifyAuthToken } from './room-auth.js';
 import {
   SIGNAL_DATA_MAX_BYTES,
@@ -109,18 +114,52 @@ export function createSignalingServer(options = {}) {
   const rateLimiter = createRoomCreateRateLimiter({
     maxAttempts: config.roomCreateRateLimitMax,
     windowMs: config.roomCreateRateLimitWindowMs,
+    maxEntries: config.rateLimitMaxEntries,
     now,
   });
   const nearbyJoinRateLimiter = createRoomCreateRateLimiter({
     maxAttempts: config.nearbyJoinRateLimitMax,
     windowMs: config.nearbyJoinRateLimitWindowMs,
+    maxEntries: config.rateLimitMaxEntries,
     now,
   });
   const roomJoinRateLimiter = createRoomJoinRateLimiter({
     maxAttempts: config.roomJoinRateLimitMax,
     windowMs: config.roomJoinRateLimitWindowMs,
+    maxEntries: config.rateLimitMaxEntries,
     now,
   });
+  const keyEventRateLimiter = createRoomCreateRateLimiter({
+    maxAttempts: config.roomJoinRateLimitMax,
+    windowMs: config.roomJoinRateLimitWindowMs,
+    maxEntries: config.rateLimitMaxEntries,
+    now,
+  });
+  const nearbyListRateLimiter = createRoomCreateRateLimiter({
+    maxAttempts: config.nearbyListRateLimitMax,
+    windowMs: 60_000,
+    maxEntries: config.rateLimitMaxEntries,
+    now,
+  });
+  const nearbyVisibilityRateLimiter = createRoomCreateRateLimiter({
+    maxAttempts: config.nearbyVisibilityRateLimitMax,
+    windowMs: 60_000,
+    maxEntries: config.rateLimitMaxEntries,
+    now,
+  });
+  const iceGetRateLimiter = createRoomCreateRateLimiter({
+    maxAttempts: config.iceGetRateLimitMax,
+    windowMs: 60_000,
+    maxEntries: config.rateLimitMaxEntries,
+    now,
+  });
+  const signalForwardRateLimiter = createRoomCreateRateLimiter({
+    maxAttempts: config.signalForwardRateLimitMax,
+    windowMs: 60_000,
+    maxEntries: config.rateLimitMaxEntries,
+    now,
+  });
+  const connectionsByIp = new Map();
   const networkGroupResolver = createNetworkGroupResolver({
     salt: options?.nearbySalt,
   });
@@ -193,6 +232,11 @@ export function createSignalingServer(options = {}) {
     rateLimiter.purgeExpired();
     nearbyJoinRateLimiter.purgeExpired();
     roomJoinRateLimiter.purgeExpired();
+    keyEventRateLimiter.purgeExpired();
+    nearbyListRateLimiter.purgeExpired();
+    nearbyVisibilityRateLimiter.purgeExpired();
+    iceGetRateLimiter.purgeExpired();
+    signalForwardRateLimiter.purgeExpired();
     return expiredRooms.length;
   }
 
@@ -301,8 +345,34 @@ export function createSignalingServer(options = {}) {
     res.status(200).json(getOperationalMetrics());
   });
 
+  io.use((socket, next) => {
+    const ipKey = normalizeRateLimitKey(
+      resolveClientIp(socket, config.trustProxy),
+    );
+    if ((connectionsByIp.get(ipKey) ?? 0) >= config.maxConnectionsPerIp) {
+      recordErrorMetric('RATE_LIMITED');
+      return next(new Error('RATE_LIMITED'));
+    }
+    return next();
+  });
+
   io.on('connection', (socket) => {
     const socketClientIp = resolveClientIp(socket, config.trustProxy);
+    const socketClientIpKey = normalizeRateLimitKey(socketClientIp);
+    const currentIpConnections = connectionsByIp.get(socketClientIpKey) ?? 0;
+    if (currentIpConnections >= config.maxConnectionsPerIp) {
+      emitRoomError(
+        socket,
+        createRoomError(
+          'RATE_LIMITED',
+          'Too many concurrent connections from this IP.',
+        ),
+      );
+      socket.disconnect(true);
+      return;
+    }
+    connectionsByIp.set(socketClientIpKey, currentIpConnections + 1);
+
     const socketNearbyGroupId =
       networkGroupResolver.resolveGroupId(socketClientIp);
     if (socketNearbyGroupId) {
@@ -510,14 +580,9 @@ export function createSignalingServer(options = {}) {
       }
     });
 
-    // Socket-local budget shared by both key-exchange events.
-    const keyLimit = createRoomCreateRateLimiter({
-      maxAttempts: config.roomJoinRateLimitMax,
-      windowMs: config.roomJoinRateLimitWindowMs,
-      now,
-    });
+    // Per-IP budget shared by both key-exchange events so reconnects cannot reset it.
     function allowKeyEvent() {
-      if (keyLimit.consume(socketClientIp).allowed) return true;
+      if (keyEventRateLimiter.consume(socketClientIp).allowed) return true;
       emitRoomError(socket, createRoomError('RATE_LIMITED', 'Too many room key events.'));
       return false;
     }
@@ -579,6 +644,16 @@ export function createSignalingServer(options = {}) {
 
     // 2b. Nearby discovery list for the caller's ephemeral network group
     socket.on('nearby:list', (payload) => {
+      if (!nearbyListRateLimiter.consume(socketClientIp).allowed) {
+        emitRoomError(
+          socket,
+          createRoomError(
+            'RATE_LIMITED',
+            'Too many Nearby list requests. Try again later.',
+          ),
+        );
+        return;
+      }
       const validation = validateNearbyListPayload(payload);
       if (!validation.ok) {
         emitRoomError(socket, validation.error);
@@ -595,6 +670,16 @@ export function createSignalingServer(options = {}) {
 
     // 2c. Opt-in toggle for Nearby local-network room visibility
     socket.on('nearby:visibility', (payload) => {
+      if (!nearbyVisibilityRateLimiter.consume(socketClientIp).allowed) {
+        emitRoomError(
+          socket,
+          createRoomError(
+            'RATE_LIMITED',
+            'Too many Nearby visibility changes. Try again later.',
+          ),
+        );
+        return;
+      }
       const validation = validateNearbyVisibilityPayload(payload);
       if (!validation.ok) {
         emitRoomError(socket, validation.error);
@@ -794,10 +879,16 @@ export function createSignalingServer(options = {}) {
         return;
       }
 
+      if (!room.creatorPublicKeyJwk) {
+        emitRoomError(
+          socket,
+          createRoomError('SERVER_BUSY', 'Room key is being refreshed.', roomId),
+        );
+        return;
+      }
+
       const existingPeer = room.peers[0];
-      const creatorPublicKeyJwk = room.creatorPublicKeyJwk
-        ? { ...room.creatorPublicKeyJwk }
-        : null;
+      const creatorPublicKeyJwk = { ...room.creatorPublicKeyJwk };
       const previousNearbyGroupId = roomStore.clearRoomDiscoverable(room, {
         preserveLastGroup: true,
       });
@@ -885,6 +976,16 @@ export function createSignalingServer(options = {}) {
 
     // 4. Forward WebRTC signaling candidates/SDP
     socket.on('signal:forward', (payload) => {
+      if (!signalForwardRateLimiter.consume(socketClientIp).allowed) {
+        emitRoomError(
+          socket,
+          createRoomError(
+            'RATE_LIMITED',
+            'Too many signaling messages. Try again later.',
+          ),
+        );
+        return;
+      }
       const validation = validateSignalForwardPayload(payload);
       if (!validation.ok) {
         emitRoomError(socket, validation.error);
@@ -944,6 +1045,16 @@ export function createSignalingServer(options = {}) {
 
     // 5. Return development-only STUN configuration for active members
     socket.on('ice:get', (payload) => {
+      if (!iceGetRateLimiter.consume(socketClientIp).allowed) {
+        emitRoomError(
+          socket,
+          createRoomError(
+            'RATE_LIMITED',
+            'Too many ICE credential requests. Try again later.',
+          ),
+        );
+        return;
+      }
       const validation = validateIceGetPayload(payload);
       if (!validation.ok) {
         emitRoomError(socket, validation.error);
@@ -1008,6 +1119,13 @@ export function createSignalingServer(options = {}) {
 
     // 6. Handle disconnection
     socket.on('disconnect', () => {
+      const nextCount = (connectionsByIp.get(socketClientIpKey) ?? 1) - 1;
+      if (nextCount <= 0) {
+        connectionsByIp.delete(socketClientIpKey);
+      } else {
+        connectionsByIp.set(socketClientIpKey, nextCount);
+      }
+
       const membership = roomStore.findSocketMembership(socket.id);
       if (!membership) {
         return;
@@ -1040,13 +1158,23 @@ export function createSignalingServer(options = {}) {
     isShuttingDown = true;
     clearInterval(cleanupTimer);
 
+    function clearLimiters() {
+      rateLimiter.clear();
+      nearbyJoinRateLimiter.clear();
+      roomJoinRateLimiter.clear();
+      keyEventRateLimiter.clear();
+      nearbyListRateLimiter.clear();
+      nearbyVisibilityRateLimiter.clear();
+      iceGetRateLimiter.clear();
+      signalForwardRateLimiter.clear();
+      connectionsByIp.clear();
+    }
+
     closePromise = new Promise((resolve, reject) => {
       if (!httpServer.listening) {
         io.disconnectSockets(true);
         roomStore.clear();
-        rateLimiter.clear();
-        nearbyJoinRateLimiter.clear();
-        roomJoinRateLimiter.clear();
+        clearLimiters();
         resolve();
         return;
       }
@@ -1054,9 +1182,7 @@ export function createSignalingServer(options = {}) {
       io.disconnectSockets(true);
       io.close((error) => {
         roomStore.clear();
-        rateLimiter.clear();
-        nearbyJoinRateLimiter.clear();
-        roomJoinRateLimiter.clear();
+        clearLimiters();
         if (error) {
           reject(error);
           return;
