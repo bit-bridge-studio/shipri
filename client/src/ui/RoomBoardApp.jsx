@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { extractFilesFromDataTransfer } from '../board/folder-drop.js';
 import { buildQrSvgPath, encodeQrMatrix } from './qr-code.js';
 import {
   createInitialRoomBoardUiState,
@@ -517,12 +518,14 @@ export default function RoomBoardApp({ controller, initialState, analytics } = {
                 onDrop={(event) => {
                   event.preventDefault();
                   setDragOver(false);
-                  handleFileSelection(event.dataTransfer?.files);
+                  void extractFilesFromDataTransfer(event.dataTransfer).then(
+                    (files) => handleFileSelection(files),
+                  );
                 }}
               >
                 <span>
-                  Drop files here or press Enter to share local references (files
-                  stay in your browser until requested)
+                  Drop files or folders here or press Enter to share local
+                  references (files stay in your browser until requested)
                 </span>
               </div>
 
@@ -570,7 +573,37 @@ export default function RoomBoardApp({ controller, initialState, analytics } = {
             <div className="board-panel">
               <div className="board-panel-header">
                 <h2 className="board-section-title">Available from peer</h2>
-                <span className="status-label">{uiState.remoteSyncState}</span>
+                <div className="board-panel-header-actions">
+                  {(() => {
+                    const queuedIds = new Set(
+                      Array.isArray(uiState.queuedFileIds)
+                        ? uiState.queuedFileIds
+                        : [],
+                    );
+                    const eligibleCount = uiState.remoteFiles.filter(
+                      (file) =>
+                        file.availability === 'available' &&
+                        uiState.peerReady &&
+                        uiState.capability?.supported &&
+                        !file.insufficientStorage &&
+                        !file.exceedsProtocolLimit &&
+                        !file.exceedsModeLimit &&
+                        !queuedIds.has(file.fileId),
+                    ).length;
+                    return eligibleCount >= 2 ? (
+                      <button
+                        type="button"
+                        className="btn-secondary board-download-all-btn"
+                        onClick={() =>
+                          void activeController?.downloadAllRemoteFiles()
+                        }
+                      >
+                        Download All
+                      </button>
+                    ) : null;
+                  })()}
+                  <span className="status-label">{uiState.remoteSyncState}</span>
+                </div>
               </div>
 
               {uiState.capability?.supported ? (
@@ -594,9 +627,20 @@ export default function RoomBoardApp({ controller, initialState, analytics } = {
                 </p>
               ) : null}
 
-              {uiState.hasActiveIncomingDownload ? (
+              {uiState.downloadQueueCount > 0 ? (
+                <div className="board-queue-bar" role="status" aria-live="polite">
+                  <span>Queued: {uiState.downloadQueueCount}</span>
+                  <button
+                    type="button"
+                    className="btn-secondary board-clear-queue-btn"
+                    onClick={() => activeController?.clearDownloadQueue()}
+                  >
+                    Clear Queue
+                  </button>
+                </div>
+              ) : uiState.hasActiveIncomingDownload ? (
                 <p className="board-inline-hint">
-                  Finish or cancel the current download before starting another.
+                  Click additional files to queue them for sequential download.
                 </p>
               ) : null}
 
@@ -609,6 +653,12 @@ export default function RoomBoardApp({ controller, initialState, analytics } = {
               ) : (
                 <ul className="file-list">
                   {uiState.remoteFiles.map((file) => {
+                    const queuedIds = new Set(
+                      Array.isArray(uiState.queuedFileIds)
+                        ? uiState.queuedFileIds
+                        : [],
+                    );
+                    const isQueued = queuedIds.has(file.fileId);
                     const isAvailable =
                       file.availability === 'available' && uiState.peerReady;
                     const limitBlocked = Boolean(
@@ -620,7 +670,12 @@ export default function RoomBoardApp({ controller, initialState, analytics } = {
                       !isAvailable ||
                       !uiState.capability.supported ||
                       limitBlocked ||
-                      uiState.hasActiveIncomingDownload;
+                      isQueued;
+                    const buttonLabel = isQueued
+                      ? 'Queued'
+                      : uiState.hasActiveIncomingDownload
+                        ? 'Queue'
+                        : 'Download';
                     return (
                       <li key={file.fileId} className="file-card">
                         <div className="file-card-meta">
@@ -650,7 +705,7 @@ export default function RoomBoardApp({ controller, initialState, analytics } = {
                             );
                           }}
                         >
-                          Download
+                          {buttonLabel}
                         </button>
                       </li>
                     );
