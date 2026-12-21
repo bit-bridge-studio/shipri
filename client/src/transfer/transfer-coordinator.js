@@ -962,6 +962,29 @@ export function createTransferCoordinator({
     }
   }
 
+  function clearFinishedTransfers() {
+    if (disposed) {
+      return 0;
+    }
+    const removed = progressTracker.clearFinishedTransfers();
+    for (const record of removed) {
+      if (
+        typeof record.downloadUrl === 'string' &&
+        record.downloadUrl.startsWith('blob:')
+      ) {
+        try {
+          windowObj?.URL?.revokeObjectURL?.(record.downloadUrl);
+        } catch {
+          // Ignore URL revocation errors
+        }
+      }
+    }
+    if (removed.length > 0) {
+      emitChange();
+    }
+    return removed.length;
+  }
+
   function dispose() {
     if (disposed) {
       return;
@@ -1000,6 +1023,7 @@ export function createTransferCoordinator({
     handleBinaryFrame,
     getTransfer: (transferId) => progressTracker.getTransfer(transferId),
     getTransfers: () => progressTracker.getAllTransfers(),
+    clearFinishedTransfers,
     getRemoteMemberId: getRemoteId,
     dispose,
   });
