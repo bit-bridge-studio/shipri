@@ -985,7 +985,8 @@ export function createTransferCoordinator({
   }
 
   return Object.freeze({
-    requestDownload: (fileId) => negotiator.requestRemoteFile(fileId),
+    requestDownload: (fileId, requestOptions) =>
+      negotiator.requestRemoteFile(fileId, requestOptions),
     refreshRemoteCapabilities: (entries) =>
       negotiator.preEvaluateAdvertisements(entries),
     getCapabilities: () => negotiator.getCapabilities(),

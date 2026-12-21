@@ -8,6 +8,7 @@ import {
 } from '../crypto/control-codec.js';
 import {
   evaluatePersistenceCapability,
+  openDirectorySaveTarget,
   openSaveTargetSynchronously,
   queryStorageEstimate,
 } from '../persistence/file-persistence.js';
@@ -225,27 +226,40 @@ export function createDownloadNegotiator({
    * Preserves transient browser user activation by synchronously calling
    * showSaveFilePicker() before awaiting any promises.
    */
-  function requestRemoteFile(fileId) {
+  function requestRemoteFile(fileId, requestOptions = {}) {
+    const preopenedTarget = requestOptions?.preopenedTarget ?? null;
+    const directoryHandle = requestOptions?.directoryHandle ?? null;
+    const abortPreopened = () => {
+      if (preopenedTarget && typeof preopenedTarget.abort === 'function') {
+        void Promise.resolve(preopenedTarget.abort()).catch(() => {});
+      }
+    };
+
     if (disposed) {
+      abortPreopened();
       return Promise.resolve({ ok: false, code: 'DISPOSED' });
     }
     if (!isValidFileId(fileId)) {
+      abortPreopened();
       return Promise.resolve({ ok: false, code: 'INVALID_FILE_ID' });
     }
 
     const entry = remoteBoard?.getEntry?.(fileId) ?? null;
     if (!entry || entry.availability !== 'available') {
+      abortPreopened();
       return Promise.resolve({ ok: false, code: 'UNAVAILABLE' });
     }
 
     const remoteMemberId =
       typeof getRemoteMemberId === 'function' ? getRemoteMemberId() : null;
     if (!isValidMemberId(remoteMemberId) || remoteMemberId === localMemberId) {
+      abortPreopened();
       return Promise.resolve({ ok: false, code: 'PEER_UNAVAILABLE' });
     }
 
     lastCapability = evaluatePersistenceCapability({ windowObj, navigatorObj });
     if (!lastCapability.supported) {
+      abortPreopened();
       return Promise.resolve({
         ok: false,
         code: lastCapability.reason,
@@ -260,6 +274,7 @@ export function createDownloadNegotiator({
       storageEstimate: cachedEval?.storageEstimate ?? lastStorageEstimate,
     });
     if (!eligibility.eligible) {
+      abortPreopened();
       return Promise.resolve({
         ok: false,
         code: eligibility.reason || 'LIMIT_EXCEEDED',
@@ -275,17 +290,29 @@ export function createDownloadNegotiator({
       pendingIncomingPrepare ||
       hasActiveTransferInDirection(incomingDirection)
     ) {
+      abortPreopened();
       return Promise.resolve({ ok: false, code: 'DIRECTION_BUSY' });
     }
 
     pendingIncomingPrepare = true;
-    const openPromise = openSaveTargetSynchronously({
-      fileName: entry.fileName,
-      fileType: entry.fileType,
-      fileSize: entry.fileSize,
-      windowObj,
-      navigatorObj,
-    });
+    const openPromise = preopenedTarget
+      ? Promise.resolve({
+          ok: true,
+          mode: preopenedTarget.mode || lastCapability.mode,
+          target: preopenedTarget,
+        })
+      : directoryHandle
+        ? openDirectorySaveTarget({
+            directoryHandle,
+            fileName: entry.fileName,
+          })
+        : openSaveTargetSynchronously({
+            fileName: entry.fileName,
+            fileType: entry.fileType,
+            fileSize: entry.fileSize,
+            windowObj,
+            navigatorObj,
+          });
 
     return openPromise.then(async (openResult) => {
       if (!openResult.ok) {

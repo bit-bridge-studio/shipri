@@ -23,6 +23,7 @@ export async function installPersistenceStub(context, initialOptions = {}) {
       savedFiles,
       clipboardText: '',
       pickerCalls: 0,
+      directoryPickerCalls: 0,
     };
 
     Object.defineProperty(window, '__shipriE2E', {
@@ -259,6 +260,113 @@ export async function installPersistenceStub(context, initialOptions = {}) {
         name: record.suggestedName,
         async createWritable() {
           return writable;
+        },
+      });
+    };
+
+    const directoryHandles = new Set();
+    window.showDirectoryPicker = () => {
+      state.directoryPickerCalls += 1;
+      const hadUserActivation = Boolean(navigator.userActivation?.isActive);
+      const dirFiles = new Set(directoryHandles);
+      return Promise.resolve({
+        name: 'shipri-downloads',
+        async getFileHandle(name, { create = false } = {}) {
+          if (!dirFiles.has(name)) {
+            if (!create) {
+              const err = new Error('Not found');
+              err.name = 'NotFoundError';
+              throw err;
+            }
+            dirFiles.add(name);
+            directoryHandles.add(name);
+          }
+          const record = {
+            id: savedFiles.length + 1,
+            suggestedName: name,
+            hadUserActivation,
+            viaDirectoryPicker: true,
+            bytesWritten: 0,
+            chunkCount: 0,
+            closed: false,
+            aborted: false,
+            sha256ChainHex: null,
+            bytesBase64: null,
+          };
+          savedFiles.push(record);
+
+          let chain = new Uint8Array(32);
+          let pendingTail = new Uint8Array(0);
+          const retainedChunks = state.config.retainBytes !== false ? [] : null;
+
+          async function advanceChain(block) {
+            const combined = new Uint8Array(chain.byteLength + block.byteLength);
+            combined.set(chain, 0);
+            combined.set(block, chain.byteLength);
+            const digest = await crypto.subtle.digest('SHA-256', combined);
+            chain = new Uint8Array(digest);
+          }
+
+          const writable = {
+            async write(rawChunk) {
+              const view = toUint8(rawChunk);
+              const copy = new Uint8Array(view);
+              record.bytesWritten += copy.byteLength;
+              record.chunkCount += 1;
+              if (retainedChunks) {
+                retainedChunks.push(copy);
+              }
+              if (copy.byteLength > 0) {
+                const merged = new Uint8Array(pendingTail.byteLength + copy.byteLength);
+                merged.set(pendingTail, 0);
+                merged.set(copy, pendingTail.byteLength);
+                let offset = 0;
+                while (offset + CHUNK_HASH_BLOCK <= merged.byteLength) {
+                  await advanceChain(merged.subarray(offset, offset + CHUNK_HASH_BLOCK));
+                  offset += CHUNK_HASH_BLOCK;
+                }
+                pendingTail = merged.slice(offset);
+              }
+            },
+            async close() {
+              if (record.closed || record.aborted) {
+                return;
+              }
+              if (pendingTail.byteLength > 0 || record.bytesWritten === 0) {
+                await advanceChain(pendingTail);
+                pendingTail = new Uint8Array(0);
+              }
+              record.sha256ChainHex = bytesToHex(chain);
+              if (retainedChunks) {
+                const total = new Uint8Array(record.bytesWritten);
+                let pos = 0;
+                for (const c of retainedChunks) {
+                  total.set(c, pos);
+                  pos += c.byteLength;
+                }
+                retainedChunks.length = 0;
+                record.bytesBase64 = uint8ToBase64(total);
+              }
+              record.closed = true;
+            },
+            async abort() {
+              if (record.closed || record.aborted) {
+                return;
+              }
+              pendingTail = new Uint8Array(0);
+              if (retainedChunks) {
+                retainedChunks.length = 0;
+              }
+              record.aborted = true;
+            },
+          };
+
+          return {
+            name,
+            async createWritable() {
+              return writable;
+            },
+          };
         },
       });
     };

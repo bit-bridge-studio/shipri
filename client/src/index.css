@@ -1429,6 +1429,32 @@ body {
   color: rgba(215, 224, 234, 0.72);
 }
 
+.board-panel-header-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.board-download-all-btn,
+.board-clear-queue-btn {
+  padding: 0.3rem 0.7rem;
+  font-size: 0.8rem;
+}
+
+.board-queue-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem;
+  padding: 0.45rem 0.75rem;
+  border-radius: 10px;
+  border: 1px solid rgba(0, 245, 212, 0.25);
+  background: rgba(0, 245, 212, 0.08);
+  font-size: 0.84rem;
+  color: #b7fff3;
+}
+
 @media (max-width: 768px) {
   .board-shell {
     padding: 1.25rem;
