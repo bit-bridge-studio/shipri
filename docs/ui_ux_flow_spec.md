@@ -10,7 +10,7 @@ Shipri presents a two-peer room with an encrypted shared file board (`FF-0`). Th
 The creating peer generates ephemeral ECDH P-256 and ML-KEM-768 keypairs and sends only `creatorPublicKeyJwk` through `room:create`. The waiting room displays a clean share URL (`https://shipri.app/K7M9P`) and an offline QR code. No room master key exists until a second peer joins.
 
 ### Join room
-The joining peer opens the clean link or enters the five-character code. Entry trims whitespace and uppercases the code. The browser generates its own ephemeral ECDH P-256 keypair and sends only `joinerPublicKeyJwk` through `room:join`. After the hybrid ML-KEM-768 exchange, both peers derive the same 32-byte room master key locally with HKDF-SHA256 (`salt: roomId`, `info: "shipri-hybrid-p256-mlkem768-v1"`) and enter the encrypted room without a key fragment or prompt.
+The joining peer opens the clean link or enters the five-character code. Entry trims whitespace and uppercases the code. The browser generates its own ephemeral ECDH P-256 keypair and sends only `joinerPublicKeyJwk` through `room:join`. After the hybrid ML-KEM-768 exchange, both peers derive the same 32-byte room master key locally with transcript-bound HKDF-SHA256 (`salt: SHA-256(transcript)`, `info: "shipri-hybrid-p256-mlkem768-v2"`) and enter the encrypted room without a key fragment or prompt.
 
 * Creator and joiner labels and `offerer`/`answerer` negotiation duties are never shown as transfer roles.
 * Entering or creating a room synchronizes the browser address bar to `/<CODE>` via `history.replaceState` without storing key material in the URL; leaving a room or encountering a terminal room error (`ROOM_NOT_FOUND`, `UNAUTHORIZED`, `ROOM_FULL`) resets the address bar to `/`.
