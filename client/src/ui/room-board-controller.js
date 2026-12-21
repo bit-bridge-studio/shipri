@@ -12,7 +12,10 @@ import {
   PROTOCOL_MAX_FILE_SIZE_BYTES,
   evaluateFilePersistenceEligibility,
 } from '../persistence/capability-limits.js';
-import { evaluatePersistenceCapability } from '../persistence/file-persistence.js';
+import {
+  evaluatePersistenceCapability,
+  openSaveTargetSynchronously,
+} from '../persistence/file-persistence.js';
 import {
   createSignalingClient,
   sanitizeTextValue,
@@ -244,6 +247,8 @@ export function createInitialRoomBoardUiState(overrides = {}) {
     remoteFiles: [],
     transfers: [],
     hasActiveIncomingDownload: false,
+    queuedFileIds: [],
+    downloadQueueCount: 0,
     errorBanner: null,
     statusAnnouncement: 'Connecting to signaling server.',
     ...overrides,
@@ -299,6 +304,10 @@ export function createRoomBoardController({
   let copyTimer = null;
   let errorBanner = null;
   let statusAnnouncement = 'Connecting to signaling server.';
+  let downloadQueue = [];
+  let activeBatchDirectoryHandle = null;
+  let drainingQueue = false;
+  let activeDrainRequestId = 0;
 
   const listeners = new Set();
 
@@ -505,6 +514,8 @@ export function createRoomBoardController({
       remoteFiles,
       transfers,
       hasActiveIncomingDownload,
+      queuedFileIds: downloadQueue.map((item) => item.fileId),
+      downloadQueueCount: downloadQueue.length,
       errorBanner,
       statusAnnouncement,
     };
@@ -520,8 +531,128 @@ export function createRoomBoardController({
     }
   }
 
+  function abortQueuedTarget(item) {
+    if (
+      item?.preopenedTarget &&
+      typeof item.preopenedTarget.abort === 'function'
+    ) {
+      void Promise.resolve(item.preopenedTarget.abort()).catch(() => {});
+    }
+  }
+
+  function clearDownloadQueue({ notify = true } = {}) {
+    activeDrainRequestId += 1;
+    drainingQueue = false;
+    const hadItems = downloadQueue.length > 0 || activeBatchDirectoryHandle !== null;
+    while (downloadQueue.length > 0) {
+      abortQueuedTarget(downloadQueue.shift());
+    }
+    activeBatchDirectoryHandle = null;
+    if (hadItems && notify && !disposed) {
+      notifyListeners();
+    }
+  }
+
+  function cancelQueuedDownload(fileId) {
+    const idx = downloadQueue.findIndex((item) => item.fileId === fileId);
+    if (idx < 0) {
+      return false;
+    }
+    const [removed] = downloadQueue.splice(idx, 1);
+    abortQueuedTarget(removed);
+    if (downloadQueue.length === 0) {
+      const transfers = transferCoordinator ? transferCoordinator.getTransfers() : [];
+      const busy = transfers.some(
+        (t) => t.role === 'downloader' && INCOMING_BUSY_STATES.has(t.state),
+      );
+      if (!busy) {
+        activeBatchDirectoryHandle = null;
+      }
+    }
+    notifyListeners();
+    return true;
+  }
+
+  function drainDownloadQueue() {
+    if (disposed || drainingQueue || !transferCoordinator) {
+      return;
+    }
+    const transfers = transferCoordinator.getTransfers();
+    const busy = transfers.some(
+      (t) => t.role === 'downloader' && INCOMING_BUSY_STATES.has(t.state),
+    );
+    if (downloadQueue.length === 0) {
+      if (!busy) {
+        activeBatchDirectoryHandle = null;
+      }
+      return;
+    }
+    if (busy || !roomConnection.getState().peerReady) {
+      return;
+    }
+
+    const requestId = activeDrainRequestId + 1;
+    activeDrainRequestId = requestId;
+    drainingQueue = true;
+    let dispatchedAsync = false;
+    try {
+      while (downloadQueue.length > 0 && !disposed) {
+        const nextItem = downloadQueue.shift();
+        const entry = remoteBoard?.getEntry?.(nextItem.fileId) ?? null;
+        if (!entry || entry.availability !== 'available') {
+          abortQueuedTarget(nextItem);
+          continue;
+        }
+        const requestOptions = {
+          ...(nextItem.preopenedTarget
+            ? { preopenedTarget: nextItem.preopenedTarget }
+            : {}),
+          ...(nextItem.directoryHandle
+            ? { directoryHandle: nextItem.directoryHandle }
+            : {}),
+        };
+        dispatchedAsync = true;
+        const reqPromise = transferCoordinator.requestDownload(
+          nextItem.fileId,
+          requestOptions,
+        );
+        void reqPromise.then(
+          (res) => {
+            if (activeDrainRequestId === requestId) {
+              drainingQueue = false;
+            }
+            if (!res?.ok && !res?.cancelled) {
+              errorBanner = formatErrorCopy(res);
+            } else if (res?.ok) {
+              statusAnnouncement = 'Download requested.';
+            }
+            notifyListeners();
+            if (!res?.ok && !disposed) {
+              drainDownloadQueue();
+            }
+          },
+          () => {
+            if (activeDrainRequestId === requestId) {
+              drainingQueue = false;
+            }
+            if (!disposed) {
+              notifyListeners();
+              drainDownloadQueue();
+            }
+          },
+        );
+        break;
+      }
+    } finally {
+      if (!dispatchedAsync && activeDrainRequestId === requestId) {
+        drainingQueue = false;
+      }
+    }
+  }
+
   function teardownBoards() {
     boundRoomId = null;
+    clearDownloadQueue({ notify: false });
     if (activeBoardKeyBytes instanceof Uint8Array) {
       activeBoardKeyBytes.fill(0);
       activeBoardKeyBytes = null;
@@ -587,6 +718,7 @@ export function createRoomBoardController({
       },
       onChange: () => {
         notifyListeners();
+        drainDownloadQueue();
       },
     });
 
@@ -624,6 +756,7 @@ export function createRoomBoardController({
       nowFn,
       onChange: () => {
         notifyListeners();
+        drainDownloadQueue();
       },
       onError: (err) => {
         errorBanner = formatErrorCopy(err);
@@ -966,6 +1099,7 @@ export function createRoomBoardController({
       return;
     }
     clearAutoJoinRetry();
+    clearDownloadQueue({ notify: false });
     qrVisible = false;
     copyFeedback = null;
     errorBanner = null;
@@ -1058,16 +1192,230 @@ export function createRoomBoardController({
       }
       return Promise.resolve({ ok: false, code: 'UNAVAILABLE' });
     }
-    const reqPromise = transferCoordinator.requestDownload(fileId);
-    return reqPromise.then((res) => {
-      if (!res?.ok && !res?.cancelled) {
-        errorBanner = formatErrorCopy(res);
-      } else if (res?.ok) {
-        statusAnnouncement = 'Download requested.';
-      }
+
+    if (downloadQueue.some((item) => item.fileId === fileId)) {
+      return Promise.resolve({ ok: true, queued: true });
+    }
+
+    const transfers = transferCoordinator.getTransfers();
+    const hasBusyIncoming =
+      drainingQueue ||
+      transfers.some(
+        (t) => t.role === 'downloader' && INCOMING_BUSY_STATES.has(t.state),
+      );
+    if (!hasBusyIncoming) {
+      const reqPromise = transferCoordinator.requestDownload(
+        fileId,
+        activeBatchDirectoryHandle
+          ? { directoryHandle: activeBatchDirectoryHandle }
+          : undefined,
+      );
+      return reqPromise.then((res) => {
+        if (!res?.ok && !res?.cancelled) {
+          errorBanner = formatErrorCopy(res);
+        } else if (res?.ok) {
+          statusAnnouncement = 'Download requested.';
+        }
+        notifyListeners();
+        return res;
+      });
+    }
+
+    const entry = remoteBoard?.getEntry?.(fileId) ?? null;
+    if (!entry || entry.availability !== 'available') {
+      return Promise.resolve({ ok: false, code: 'UNAVAILABLE' });
+    }
+
+    const { capability } = evaluateCapabilitiesSnapshot();
+    if (!capability.supported) {
+      const result = {
+        ok: false,
+        code: capability.reason,
+        guidance: capability.guidance,
+      };
+      errorBanner = formatErrorCopy(result);
       notifyListeners();
-      return res;
+      return Promise.resolve(result);
+    }
+
+    if (activeBatchDirectoryHandle) {
+      downloadQueue.push({
+        fileId: entry.fileId,
+        fileName: entry.fileName,
+        directoryHandle: activeBatchDirectoryHandle,
+      });
+      statusAnnouncement = `Queued ${entry.fileName} for download.`;
+      notifyListeners();
+      return Promise.resolve({ ok: true, queued: true });
+    }
+
+    if (capability.mode === 'file-system-access') {
+      const openPromise = openSaveTargetSynchronously({
+        fileName: entry.fileName,
+        fileType: entry.fileType,
+        fileSize: entry.fileSize,
+        windowObj,
+        navigatorObj,
+      });
+      return openPromise.then((openResult) => {
+        if (!openResult.ok) {
+          if (!openResult.cancelled) {
+            errorBanner = formatErrorCopy(openResult);
+            notifyListeners();
+          }
+          return {
+            ok: false,
+            ...(openResult.cancelled ? { cancelled: true } : {}),
+            code: openResult.code,
+            ...(openResult.guidance ? { guidance: openResult.guidance } : {}),
+          };
+        }
+        if (disposed || !transferCoordinator) {
+          abortQueuedTarget({ preopenedTarget: openResult.target });
+          return { ok: false, code: 'DISPOSED' };
+        }
+        if (!downloadQueue.some((item) => item.fileId === entry.fileId)) {
+          downloadQueue.push({
+            fileId: entry.fileId,
+            fileName: entry.fileName,
+            preopenedTarget: openResult.target,
+          });
+          statusAnnouncement = `Queued ${entry.fileName} for download.`;
+        } else {
+          abortQueuedTarget({ preopenedTarget: openResult.target });
+        }
+        notifyListeners();
+        drainDownloadQueue();
+        return { ok: true, queued: true };
+      });
+    }
+
+    downloadQueue.push({
+      fileId: entry.fileId,
+      fileName: entry.fileName,
     });
+    statusAnnouncement = `Queued ${entry.fileName} for download.`;
+    notifyListeners();
+    return Promise.resolve({ ok: true, queued: true });
+  }
+
+  /**
+   * Queues all eligible remote files for sequential download. In browsers with
+   * showDirectoryPicker(), opens the folder picker synchronously inside the click gesture.
+   */
+  function downloadAllRemoteFiles() {
+    if (disposed || !transferCoordinator) {
+      return Promise.resolve({ ok: false, code: 'UNAVAILABLE' });
+    }
+    const snapshot = buildUiState();
+    const activeIncomingIds = new Set(
+      snapshot.transfers
+        .filter((t) => t.role === 'downloader' && INCOMING_BUSY_STATES.has(t.state))
+        .map((t) => t.fileId),
+    );
+    const queuedSet = new Set(downloadQueue.map((item) => item.fileId));
+    const eligible = snapshot.remoteFiles.filter(
+      (file) =>
+        file.availability === 'available' &&
+        !file.insufficientStorage &&
+        !file.exceedsProtocolLimit &&
+        !file.exceedsModeLimit &&
+        !activeIncomingIds.has(file.fileId) &&
+        !queuedSet.has(file.fileId),
+    );
+    if (eligible.length === 0) {
+      return Promise.resolve({ ok: false, code: 'UNAVAILABLE' });
+    }
+
+    const { capability } = evaluateCapabilitiesSnapshot();
+    if (!capability.supported) {
+      const result = {
+        ok: false,
+        code: capability.reason,
+        guidance: capability.guidance,
+      };
+      errorBanner = formatErrorCopy(result);
+      notifyListeners();
+      return Promise.resolve(result);
+    }
+
+    if (
+      capability.mode === 'file-system-access' &&
+      typeof windowObj?.showDirectoryPicker === 'function'
+    ) {
+      let dirPromise;
+      try {
+        dirPromise = windowObj.showDirectoryPicker({ mode: 'readwrite' });
+      } catch (err) {
+        if (err?.name === 'AbortError') {
+          return Promise.resolve({
+            ok: false,
+            cancelled: true,
+            code: 'SAVE_CANCELLED',
+          });
+        }
+        errorBanner = formatErrorCopy({ code: 'PERSISTENCE_OPEN_FAILED' });
+        notifyListeners();
+        return Promise.resolve({
+          ok: false,
+          code: 'PERSISTENCE_OPEN_FAILED',
+        });
+      }
+
+      return Promise.resolve(dirPromise).then(
+        (dirHandle) => {
+          if (disposed || !transferCoordinator || !dirHandle) {
+            return { ok: false, code: 'PERSISTENCE_OPEN_FAILED' };
+          }
+          activeBatchDirectoryHandle = dirHandle;
+          const currentQueued = new Set(downloadQueue.map((item) => item.fileId));
+          for (const file of eligible) {
+            if (!currentQueued.has(file.fileId)) {
+              downloadQueue.push({
+                fileId: file.fileId,
+                fileName: file.fileName,
+                directoryHandle: dirHandle,
+              });
+              currentQueued.add(file.fileId);
+            }
+          }
+          statusAnnouncement = `Queued ${eligible.length} file(s) for download.`;
+          notifyListeners();
+          drainDownloadQueue();
+          return { ok: true, queuedCount: eligible.length };
+        },
+        (err) => {
+          if (err?.name === 'AbortError') {
+            return {
+              ok: false,
+              cancelled: true,
+              code: 'SAVE_CANCELLED',
+            };
+          }
+          errorBanner = formatErrorCopy({ code: 'PERSISTENCE_OPEN_FAILED' });
+          notifyListeners();
+          return { ok: false, code: 'PERSISTENCE_OPEN_FAILED' };
+        },
+      );
+    }
+
+    if (
+      capability.mode === 'opfs-download' ||
+      capability.mode === 'blob-download'
+    ) {
+      for (const file of eligible) {
+        downloadQueue.push({
+          fileId: file.fileId,
+          fileName: file.fileName,
+        });
+      }
+      statusAnnouncement = `Queued ${eligible.length} file(s) for download.`;
+      notifyListeners();
+      drainDownloadQueue();
+      return Promise.resolve({ ok: true, queuedCount: eligible.length });
+    }
+
+    return downloadRemoteFile(eligible[0].fileId);
   }
 
   function pauseTransfer(transferId) {
@@ -1128,6 +1476,9 @@ export function createRoomBoardController({
     addLocalFiles,
     removeLocalFile,
     downloadRemoteFile,
+    downloadAllRemoteFiles,
+    cancelQueuedDownload,
+    clearDownloadQueue,
     pauseTransfer,
     resumeTransfer,
     cancelTransfer,
