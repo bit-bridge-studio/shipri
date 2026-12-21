@@ -545,7 +545,42 @@ export default function RoomBoardApp({ controller, initialState, analytics } = {
           ) : null}
 
           <section className="board-columns" aria-label="Shared file board">
-            <div className="board-panel">
+            <div
+              className="board-panel"
+              onDragEnter={(event) => {
+                event.preventDefault();
+                if (event.dataTransfer) {
+                  event.dataTransfer.dropEffect = 'copy';
+                }
+                setDragOver(true);
+              }}
+              onDragOver={(event) => {
+                event.preventDefault();
+                if (event.dataTransfer) {
+                  event.dataTransfer.dropEffect = 'copy';
+                }
+                setDragOver(true);
+              }}
+              onDragLeave={(event) => {
+                if (!event.currentTarget.contains(event.relatedTarget)) {
+                  setDragOver(false);
+                }
+              }}
+              onDrop={(event) => {
+                event.preventDefault();
+                event.stopPropagation();
+                setDragOver(false);
+                void extractFilesFromDataTransfer(event.dataTransfer).then(
+                  (files) => {
+                    if (!files || files.length === 0) {
+                      activeController?.reportEmptyDrop?.();
+                      return;
+                    }
+                    handleFileSelection(files);
+                  },
+                );
+              }}
+            >
               <div className="board-panel-header">
                 <h2 className="board-section-title">Shared by you</h2>
                 <button
@@ -564,18 +599,6 @@ export default function RoomBoardApp({ controller, initialState, analytics } = {
                 aria-label="Drop local files here or press Enter to add files"
                 onClick={() => fileInputRef.current?.click()}
                 onKeyDown={handleDropzoneKeyDown}
-                onDragOver={(event) => {
-                  event.preventDefault();
-                  setDragOver(true);
-                }}
-                onDragLeave={() => setDragOver(false)}
-                onDrop={(event) => {
-                  event.preventDefault();
-                  setDragOver(false);
-                  void extractFilesFromDataTransfer(event.dataTransfer).then(
-                    (files) => handleFileSelection(files),
-                  );
-                }}
               >
                 <span>
                   Drop files or folders here or press Enter to share local
