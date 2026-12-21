@@ -4,6 +4,7 @@ import {
   createInitialRoomBoardUiState,
   createRoomBoardController,
 } from './room-board-controller.js';
+import { createTransferGuard } from './transfer-guard.js';
 
 function formatBytes(bytes) {
   if (typeof bytes !== 'number' || !Number.isFinite(bytes) || bytes < 0) {
@@ -82,6 +83,7 @@ export default function RoomBoardApp({ controller, initialState, analytics } = {
   const fileInputRef = useRef(null);
   const qrToggleRef = useRef(null);
   const initialRobotsContentRef = useRef(null);
+  const transferGuardRef = useRef(null);
   const [joinInput, setJoinInput] = useState('');
   const [dragOver, setDragOver] = useState(false);
   const [safetyInfoOpen, setSafetyInfoOpen] = useState(false);
@@ -150,6 +152,17 @@ export default function RoomBoardApp({ controller, initialState, analytics } = {
     }
     analytics.trackPageView(hasActiveRoom ? '/room' : '/');
   }, [analytics, hasActiveRoom]);
+  useEffect(() => {
+    const guard = createTransferGuard();
+    transferGuardRef.current = guard;
+    return () => {
+      guard.dispose();
+      transferGuardRef.current = null;
+    };
+  }, []);
+  useEffect(() => {
+    transferGuardRef.current?.update(uiState.transfers);
+  }, [uiState.transfers]);
   const isConnected = uiState.connectionStatus === 'connected';
   const showShareControls = Boolean(uiState.hasShareUrl || uiState.shareUrl);
   const qrPayload = useMemo(() => {
