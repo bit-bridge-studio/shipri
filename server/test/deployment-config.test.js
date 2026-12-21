@@ -258,4 +258,25 @@ describe('BE-5 reproducible Docker and deployment configuration', () => {
       }
     }
   });
+
+  test('forwards anti-DoS rate-limit and connection-cap env vars in both Compose files and server/.env.example (#172)', () => {
+    const standaloneCompose = readRepoFile('docker-compose.yml');
+    const prodCompose = readRepoFile('docker-compose.prod.yml');
+    const serverEnvExample = readRepoFile('server/.env.example');
+
+    for (const envName of [
+      'ROOM_JOIN_RATE_LIMIT_MAX=',
+      'ROOM_JOIN_RATE_LIMIT_WINDOW_MS=',
+      'MAX_CONNECTIONS_PER_IP=',
+      'NEARBY_LIST_RATE_LIMIT_MAX=',
+      'NEARBY_VISIBILITY_RATE_LIMIT_MAX=',
+      'ICE_GET_RATE_LIMIT_MAX=',
+      'SIGNAL_FORWARD_RATE_LIMIT_MAX=',
+      'RATE_LIMIT_MAX_ENTRIES=',
+    ]) {
+      expect(standaloneCompose).toContain(envName);
+      expect(prodCompose).toContain(envName);
+      expect(serverEnvExample).toContain(envName);
+    }
+  });
 });

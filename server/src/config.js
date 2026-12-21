@@ -25,6 +25,12 @@ export const DEFAULT_ROOM_JOIN_RATE_LIMIT_WINDOW_MS = 60_000;
 export const DEFAULT_NEARBY_MAX_ROOMS_PER_GROUP = 10;
 export const DEFAULT_NEARBY_JOIN_RATE_LIMIT_MAX = 15;
 export const DEFAULT_NEARBY_JOIN_RATE_LIMIT_WINDOW_MS = 60_000;
+export const DEFAULT_MAX_CONNECTIONS_PER_IP = 20;
+export const DEFAULT_NEARBY_LIST_RATE_LIMIT_MAX = 30;
+export const DEFAULT_NEARBY_VISIBILITY_RATE_LIMIT_MAX = 20;
+export const DEFAULT_ICE_GET_RATE_LIMIT_MAX = 20;
+export const DEFAULT_SIGNAL_FORWARD_RATE_LIMIT_MAX = 120;
+export const DEFAULT_RATE_LIMIT_MAX_ENTRIES = 20_000;
 export const DEFAULT_TURN_URLS = Object.freeze([]);
 export const DEFAULT_TURN_CREDENTIAL_TTL_SECONDS = 7_200;
 
@@ -498,6 +504,48 @@ function buildValidatedConfig(values, turnSharedSecret) {
       86_400_000,
       'NEARBY_JOIN_RATE_LIMIT_WINDOW_MS',
     ),
+    maxConnectionsPerIp: parseIntegerInRange(
+      values.maxConnectionsPerIp,
+      DEFAULT_MAX_CONNECTIONS_PER_IP,
+      1,
+      10_000,
+      'MAX_CONNECTIONS_PER_IP',
+    ),
+    nearbyListRateLimitMax: parseIntegerInRange(
+      values.nearbyListRateLimitMax,
+      DEFAULT_NEARBY_LIST_RATE_LIMIT_MAX,
+      1,
+      100_000,
+      'NEARBY_LIST_RATE_LIMIT_MAX',
+    ),
+    nearbyVisibilityRateLimitMax: parseIntegerInRange(
+      values.nearbyVisibilityRateLimitMax,
+      DEFAULT_NEARBY_VISIBILITY_RATE_LIMIT_MAX,
+      1,
+      100_000,
+      'NEARBY_VISIBILITY_RATE_LIMIT_MAX',
+    ),
+    iceGetRateLimitMax: parseIntegerInRange(
+      values.iceGetRateLimitMax,
+      DEFAULT_ICE_GET_RATE_LIMIT_MAX,
+      1,
+      100_000,
+      'ICE_GET_RATE_LIMIT_MAX',
+    ),
+    signalForwardRateLimitMax: parseIntegerInRange(
+      values.signalForwardRateLimitMax,
+      DEFAULT_SIGNAL_FORWARD_RATE_LIMIT_MAX,
+      1,
+      100_000,
+      'SIGNAL_FORWARD_RATE_LIMIT_MAX',
+    ),
+    rateLimitMaxEntries: parseIntegerInRange(
+      values.rateLimitMaxEntries,
+      DEFAULT_RATE_LIMIT_MAX_ENTRIES,
+      10,
+      1_000_000,
+      'RATE_LIMIT_MAX_ENTRIES',
+    ),
     stunUrls: values.stunUrls,
     turnUrls: values.turnUrls,
     turnCredentialTtlSeconds: parseIntegerInRange(
@@ -572,6 +620,12 @@ export function loadConfig(env = process.env) {
       nearbyMaxRoomsPerGroup: env.NEARBY_MAX_ROOMS_PER_GROUP,
       nearbyJoinRateLimitMax: env.NEARBY_JOIN_RATE_LIMIT_MAX,
       nearbyJoinRateLimitWindowMs: env.NEARBY_JOIN_RATE_LIMIT_WINDOW_MS,
+      maxConnectionsPerIp: env.MAX_CONNECTIONS_PER_IP,
+      nearbyListRateLimitMax: env.NEARBY_LIST_RATE_LIMIT_MAX,
+      nearbyVisibilityRateLimitMax: env.NEARBY_VISIBILITY_RATE_LIMIT_MAX,
+      iceGetRateLimitMax: env.ICE_GET_RATE_LIMIT_MAX,
+      signalForwardRateLimitMax: env.SIGNAL_FORWARD_RATE_LIMIT_MAX,
+      rateLimitMaxEntries: env.RATE_LIMIT_MAX_ENTRIES,
       stunUrls: parseStunUrls(env.STUN_URLS),
       turnUrls: parseTurnUrls(env.TURN_URLS),
       turnCredentialTtlSeconds: env.TURN_CREDENTIAL_TTL_SECONDS,
@@ -671,6 +725,30 @@ export function resolveServerConfig(options = {}) {
         options.nearbyJoinRateLimitWindowMs !== undefined
           ? options.nearbyJoinRateLimitWindowMs
           : baseEnv.NEARBY_JOIN_RATE_LIMIT_WINDOW_MS,
+      maxConnectionsPerIp:
+        options.maxConnectionsPerIp !== undefined
+          ? options.maxConnectionsPerIp
+          : baseEnv.MAX_CONNECTIONS_PER_IP,
+      nearbyListRateLimitMax:
+        options.nearbyListRateLimitMax !== undefined
+          ? options.nearbyListRateLimitMax
+          : baseEnv.NEARBY_LIST_RATE_LIMIT_MAX,
+      nearbyVisibilityRateLimitMax:
+        options.nearbyVisibilityRateLimitMax !== undefined
+          ? options.nearbyVisibilityRateLimitMax
+          : baseEnv.NEARBY_VISIBILITY_RATE_LIMIT_MAX,
+      iceGetRateLimitMax:
+        options.iceGetRateLimitMax !== undefined
+          ? options.iceGetRateLimitMax
+          : baseEnv.ICE_GET_RATE_LIMIT_MAX,
+      signalForwardRateLimitMax:
+        options.signalForwardRateLimitMax !== undefined
+          ? options.signalForwardRateLimitMax
+          : baseEnv.SIGNAL_FORWARD_RATE_LIMIT_MAX,
+      rateLimitMaxEntries:
+        options.rateLimitMaxEntries !== undefined
+          ? options.rateLimitMaxEntries
+          : baseEnv.RATE_LIMIT_MAX_ENTRIES,
       stunUrls: resolveRuntimeStunUrls(rawStunUrls),
       turnUrls: resolveRuntimeTurnUrls(rawTurnUrls),
       turnCredentialTtlSeconds:

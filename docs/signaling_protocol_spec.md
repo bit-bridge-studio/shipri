@@ -13,7 +13,7 @@ type KemOffer = { roomId: string; scheme: "hybrid-p256-mlkem768"; mlKemPublicKey
 type KemReply = { roomId: string; scheme: "hybrid-p256-mlkem768"; mlKemCipherText: string; proof: string }; // 1088 + 32 bytes
 ```
 
-Only hybrid rooms support Nearby visibility and joining. Hiding a room does not discard its handshake key. A full room returns `ROOM_FULL` before the key-refresh check. Valid KEM messages refresh room activity. Each socket has a separate budget shared by `room:kem` and `room:rekey`, using the room join attempt and window settings. Excess attempts return `RATE_LIMITED`. While verifying the handshake the client buffers up to eight encrypted control messages (65,536 characters each), processes them in order, and aborts on overflow.
+Only hybrid rooms support Nearby visibility and joining. Hiding a room does not discard its handshake key. A full room returns `ROOM_FULL` before the key-refresh check. Valid KEM messages refresh room activity. A per-IP rate limiter (shared across `room:kem` and `room:rekey`, using the room join attempt and window settings) prevents reconnects from resetting key-event budgets. Excess attempts return `RATE_LIMITED`. While verifying the handshake the client buffers up to eight encrypted control messages (65,536 characters each), processes them in order, and aborts on overflow.
 
 The waiting peer sends the offer and checks the joiner's confirmation. Invalid exchanges or a 15-second timeout terminate the handshake without a classical fallback. Membership changes reset the exchange.
 
@@ -599,12 +599,12 @@ Validation precedence order:
 | :--- | :--- | :--- |
 | `INVALID_PAYLOAD` | All client-to-server events | The payload is not a plain object, contains unsupported top-level fields, or has an invalid required field other than `roomId` (such as missing/malformed `authVerifier` on `room:create`, missing/empty/oversized `authToken` on `room:join` when `REQUIRE_ROOM_AUTH=true`, or missing/non-object `signalData` on `signal:forward`). |
 | `INVALID_ROOM_ID` | `room:join`, `room:leave`, `signal:forward`, `ice:get` | `roomId` is missing, is not a string, or does not match `^[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{5}$`. |
-| `RATE_LIMITED` | `room:create`, `room:join` | The resolved client IP exceeded its configured event budget, or repeated missing-room join probes triggered a temporary cooldown. |
+| `RATE_LIMITED` | `connection`, `room:create`, `room:join`, `room:kem`, `room:rekey`, `nearby:list`, `nearby:visibility`, `nearby:join`, `ice:get`, `signal:forward` | The resolved client IP (normalized to IPv6 `/64`) exceeded `MAX_CONNECTIONS_PER_IP` or its configured event budget, or repeated missing-room join probes triggered a temporary cooldown. |
 | `ROOM_NOT_FOUND` | `room:join`, `room:leave`, `signal:forward`, `ice:get` (plus periodic expiry notice) | The validated `roomId` has no active in-memory room, or the room expired via `ROOM_IDLE_TTL_MS` or `ROOM_MAX_LIFETIME_MS`. |
 | `UNAUTHORIZED` | `room:create`, `room:join`, `room:leave`, `signal:forward`, `ice:get` | A socket that already belongs to a Shipri room tries to create or join another room, a `room:join` presents an invalid `authToken` against `room.authVerifierHash`, or a non-member socket tries to leave, relay a signal, or fetch ICE configuration. |
 | `ROOM_FULL` | `room:join` | An authorized, unaffiliated socket tries to join a room that already has two active peers. |
 | `PEER_UNAVAILABLE` | `signal:forward` | An active room member tries to relay signaling data while no second peer is present. |
-| `SERVER_BUSY` | `room:create`, `ice:get` | On `room:create`, active non-expired room count reached `MAX_ROOMS`; on `ice:get`, STUN or required production TURN configuration is missing or invalid. |
+| `SERVER_BUSY` | `room:create`, `room:join`, `nearby:join`, `ice:get` | On `room:create`, active non-expired room count reached `MAX_ROOMS`; on `room:join` / `nearby:join`, `creatorPublicKeyJwk` is unavailable during `room:rekey`; on `ice:get`, STUN or required production TURN configuration is missing or invalid. |
 
 An error does not mutate room or socket membership (except removing an already-expired room discovered during lazy expiry cleanup). The server emits `room:error` only to the socket that requested the failed operation (or to attached members of a room removed by TTL expiry). When `roomId` was supplied and passed format validation, the error includes it even if no room exists; otherwise `roomId` is omitted. A disconnected socket cannot receive `room:error`, so disconnect cleanup is defined only by the lifecycle transitions above.
 

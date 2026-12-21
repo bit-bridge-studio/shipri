@@ -1,3 +1,7 @@
+import { normalizeNetworkPrefix } from './nearby.js';
+
+export const DEFAULT_RATE_LIMIT_MAX_ENTRIES = 20_000;
+
 function normalizeIp(rawIp) {
   if (typeof rawIp !== 'string') {
     return 'unknown';
@@ -119,22 +123,43 @@ export function resolveClientIp(socket, trustProxy = false) {
   return directIp;
 }
 
+export function normalizeRateLimitKey(rawIp) {
+  return normalizeNetworkPrefix(rawIp) ?? normalizeIp(rawIp);
+}
+
 /**
- * Creates an in-memory per-IP room:create rate limiter with automatic window expiry.
+ * Creates an in-memory per-IP room:create rate limiter with automatic window expiry,
+ * IPv6 /64 normalization, and bounded map capacity.
  */
 export function createRoomCreateRateLimiter({
   maxAttempts,
   windowMs,
+  maxEntries = DEFAULT_RATE_LIMIT_MAX_ENTRIES,
   now = () => Date.now(),
 }) {
   const buckets = new Map();
 
+  function evictIfAtCapacity(key) {
+    if (buckets.has(key) || buckets.size < maxEntries) {
+      return;
+    }
+    purgeExpired();
+    while (buckets.size >= maxEntries) {
+      const oldestKey = buckets.keys().next().value;
+      if (oldestKey === undefined) {
+        break;
+      }
+      buckets.delete(oldestKey);
+    }
+  }
+
   function consume(clientIp) {
-    const key = normalizeIp(clientIp);
+    const key = normalizeRateLimitKey(clientIp);
     const timestamp = now();
     const existing = buckets.get(key);
 
     if (!existing || timestamp >= existing.windowResetAt) {
+      evictIfAtCapacity(key);
       const nextBucket = {
         count: 1,
         windowResetAt: timestamp + windowMs,
@@ -189,12 +214,36 @@ export function createRoomCreateRateLimiter({
 /**
  * Limits room joins by IP and temporarily blocks repeated missing-room probes.
  */
-export function createRoomJoinRateLimiter({ maxAttempts, windowMs, now = () => Date.now() }) {
-  const attempts = createRoomCreateRateLimiter({ maxAttempts, windowMs, now });
+export function createRoomJoinRateLimiter({
+  maxAttempts,
+  windowMs,
+  maxEntries = DEFAULT_RATE_LIMIT_MAX_ENTRIES,
+  now = () => Date.now(),
+}) {
+  const attempts = createRoomCreateRateLimiter({
+    maxAttempts,
+    windowMs,
+    maxEntries,
+    now,
+  });
   const failedProbes = new Map();
 
+  function evictProbeIfAtCapacity(key) {
+    if (failedProbes.has(key) || failedProbes.size < maxEntries) {
+      return;
+    }
+    purgeExpired();
+    while (failedProbes.size >= maxEntries) {
+      const oldestKey = failedProbes.keys().next().value;
+      if (oldestKey === undefined) {
+        break;
+      }
+      failedProbes.delete(oldestKey);
+    }
+  }
+
   function consume(clientIp) {
-    const key = normalizeIp(clientIp);
+    const key = normalizeRateLimitKey(clientIp);
     const failure = failedProbes.get(key);
     if (failure && now() < failure.cooldownUntil) {
       return { allowed: false, remaining: 0, resetAt: failure.cooldownUntil };
@@ -203,13 +252,16 @@ export function createRoomJoinRateLimiter({ maxAttempts, windowMs, now = () => D
   }
 
   function recordSuccess(clientIp) {
-    failedProbes.delete(normalizeIp(clientIp));
+    failedProbes.delete(normalizeRateLimitKey(clientIp));
   }
 
   function recordNotFound(clientIp) {
-    const key = normalizeIp(clientIp);
+    const key = normalizeRateLimitKey(clientIp);
     const timestamp = now();
     const current = failedProbes.get(key);
+    if (!current) {
+      evictProbeIfAtCapacity(key);
+    }
     const count = current && timestamp < current.windowResetAt ? current.count + 1 : 1;
     failedProbes.set(key, {
       count,

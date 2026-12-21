@@ -497,6 +497,14 @@ interface FullBackendDeploymentEnv {
   ROOM_JOIN_RATE_LIMIT_MAX: number;
   ROOM_JOIN_RATE_LIMIT_WINDOW_MS: number;
 
+  // Per-IP concurrent Socket.IO connection limit, event rate limits (per 60s), and bounded map size.
+  MAX_CONNECTIONS_PER_IP?: number;
+  NEARBY_LIST_RATE_LIMIT_MAX?: number;
+  NEARBY_VISIBILITY_RATE_LIMIT_MAX?: number;
+  ICE_GET_RATE_LIMIT_MAX?: number;
+  SIGNAL_FORWARD_RATE_LIMIT_MAX?: number;
+  RATE_LIMIT_MAX_ENTRIES?: number;
+
   // Comma-separated STUN and TURN/TURNS URLs consumed by ice:get.
   STUN_URLS: string;
   TURN_URLS: string;
