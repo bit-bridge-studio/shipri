@@ -372,4 +372,223 @@ describe('Batch transfer queue, Download All, and folder drag-and-drop (#176)', 
       await cryptoB.dispose();
     }
   });
+
+  it('expands FileSystemDirectoryHandle via getAsFileSystemHandle and ignores empty-folder stubs (#185)', async () => {
+    const f1 = createFakeFile('modern-root.txt', 10);
+    const f2 = createFakeFile('modern-nested.bin', 20);
+    const nestedDirHandle = {
+      kind: 'directory',
+      async *values() {
+        yield { kind: 'file', getFile: async () => f2 };
+      },
+    };
+    const rootDirHandle = {
+      kind: 'directory',
+      async *values() {
+        yield { kind: 'file', getFile: async () => f1 };
+        yield nestedDirHandle;
+      },
+    };
+
+    const expanded = await extractFilesFromDataTransfer({
+      items: [
+        {
+          kind: 'file',
+          getAsFileSystemHandle: async () => rootDirHandle,
+        },
+      ],
+      files: [createFakeFile('folder-stub', 0)],
+    });
+    expect(expanded.map((f) => f.name)).toEqual([
+      'modern-root.txt',
+      'modern-nested.bin',
+    ]);
+
+    const emptyDirHandle = {
+      kind: 'directory',
+      async *values() {},
+    };
+    const emptyExpanded = await extractFilesFromDataTransfer({
+      items: [
+        {
+          kind: 'file',
+          getAsFileSystemHandle: async () => emptyDirHandle,
+        },
+      ],
+      files: [createFakeFile('empty-folder-stub', 0)],
+    });
+    expect(emptyExpanded).toEqual([]);
+
+    // Synthetic/non-FS items where getAsFileSystemHandle resolves null fall back to getAsFile()
+    const directFallback = await extractFilesFromDataTransfer({
+      items: [
+        {
+          kind: 'file',
+          getAsFileSystemHandle: async () => null,
+          webkitGetAsEntry: () => null,
+          getAsFile: () => f1,
+        },
+      ],
+      files: [],
+    });
+    expect(directFallback.map((f) => f.name)).toEqual(['modern-root.txt']);
+  });
+
+  it('stages files added while waiting_for_peer, supports removal, syncs on peer join, and clears on leave (#185)', async () => {
+    const ioFactory = createMockSocketFactory();
+    const pcFactory = createMockPeerConnectionFactory();
+    const noopStorage = {
+      getItem: () => null,
+      setItem: () => {},
+      removeItem: () => {},
+    };
+    const cryptoA = createChunkCryptoProcessor();
+    const cryptoB = createChunkCryptoProcessor();
+
+    const ctrlA = createRoomBoardController({
+      signalingClient: createSignalingClient({
+        url: 'https://shipri.example',
+        ioFactory,
+      }),
+      peerConnectionFactory: pcFactory,
+      storage: noopStorage,
+      locationObj: { origin: 'https://shipri.example', pathname: '/', hash: '' },
+      historyObj: { replaceState: () => {} },
+      windowObj: { isSecureContext: true },
+      navigatorObj: {},
+      cryptoProcessor: cryptoA,
+      autoConnect: true,
+    });
+    const ctrlB = createRoomBoardController({
+      signalingClient: createSignalingClient({
+        url: 'https://shipri.example',
+        ioFactory,
+      }),
+      peerConnectionFactory: pcFactory,
+      storage: noopStorage,
+      locationObj: { origin: 'https://shipri.example', pathname: '/', hash: '' },
+      historyObj: { replaceState: () => {} },
+      windowObj: { isSecureContext: true },
+      navigatorObj: {},
+      cryptoProcessor: cryptoB,
+      autoConnect: true,
+    });
+
+    try {
+      const sockA = ioFactory.calls[0].socket;
+      const sockB = ioFactory.calls[1].socket;
+      attachPeerRelay(sockA, sockB);
+      sockA.simulateConnect();
+      sockB.simulateConnect();
+
+      await ctrlA.createRoom();
+      const created = sockA.emittedEvents.find((e) => e.event === 'room:create');
+      sockA.simulateServerEvent('room:created', {
+        roomId: 'K7M9P',
+        peerId: 'pA',
+        negotiationDuty: 'offerer',
+      });
+      await vi.waitFor(() => {
+        expect(ctrlA.getState().peerState).toBe('waiting_for_peer');
+      });
+
+      // Stage two files before peer B joins, then remove one while still waiting
+      const stageRes = await ctrlA.addLocalFiles([
+        createFakeFile('staged-keep.txt', 32),
+        createFakeFile('staged-drop.txt', 16),
+      ]);
+      expect(stageRes.advertised).toHaveLength(2);
+      expect(ctrlA.getState().localFiles.map((f) => f.fileName)).toEqual([
+        'staged-keep.txt',
+        'staged-drop.txt',
+      ]);
+      expect(ctrlA.getState().statusAnnouncement).toContain('Staged 2 file(s)');
+
+      const dropId = ctrlA
+        .getState()
+        .localFiles.find((f) => f.fileName === 'staged-drop.txt').fileId;
+      expect(await ctrlA.removeLocalFile(dropId)).toBe(true);
+      expect(ctrlA.getState().localFiles.map((f) => f.fileName)).toEqual([
+        'staged-keep.txt',
+      ]);
+
+      // Empty drop reports explicit status
+      ctrlA.reportEmptyDrop();
+      expect(ctrlA.getState().statusAnnouncement).toContain('No shareable files');
+
+      // Peer B joins -> hybrid handshake -> staged-keep.txt auto-syncs via BOARD_SYNC
+      await ctrlB.joinRoom('K7M9P');
+      const joined = sockB.emittedEvents.find((e) => e.event === 'room:join');
+      sockB.simulateServerEvent('room:joined', {
+        roomId: 'K7M9P',
+        peerId: 'pB',
+        negotiationDuty: 'answerer',
+        creatorPublicKeyJwk: created.args[0].creatorPublicKeyJwk,
+      });
+      sockA.simulateServerEvent('peer:joined', {
+        roomId: 'K7M9P',
+        peerId: 'pB',
+        joinerPublicKeyJwk: joined.args[0].joinerPublicKeyJwk,
+      });
+      await vi.waitFor(() => {
+        expect(sockA.emittedEvents.some((e) => e.event === 'room:kem')).toBe(true);
+      });
+      const kemOffer = sockA.emittedEvents.find((e) => e.event === 'room:kem');
+      sockB.simulateServerEvent('room:kem', kemOffer.args[0]);
+      await vi.waitFor(() => {
+        expect(sockB.emittedEvents.some((e) => e.event === 'room:kem')).toBe(true);
+      });
+      const kemReply = sockB.emittedEvents.find((e) => e.event === 'room:kem');
+      sockA.simulateServerEvent('room:kem', kemReply.args[0]);
+
+      await vi.waitFor(() => {
+        expect(pcFactory.instances.length).toBeGreaterThanOrEqual(2);
+      });
+      const pcA = pcFactory.instances[0];
+      const pcB = pcFactory.instances[1];
+      await vi.waitFor(() => {
+        expect(
+          pcA.createdDataChannels.some((c) => c.label === 'shipri-control'),
+        ).toBe(true);
+      });
+      const ctrlChA = pcA.createdDataChannels.find((c) => c.label === 'shipri-control');
+      const binChA = pcA.createdDataChannels.find((c) => c.label === 'shipri-binary');
+      const ctrlChB = pcB.simulateRemoteDataChannel('shipri-control');
+      const binChB = pcB.simulateRemoteDataChannel('shipri-binary');
+      linkReliableChannels(ctrlChA, ctrlChB);
+      linkReliableChannels(binChA, binChB);
+      ctrlChA.simulateOpen();
+      binChA.simulateOpen();
+      ctrlChB.simulateOpen();
+      binChB.simulateOpen();
+      pcA.simulateIceConnectionStateChange('connected');
+      pcA.simulateConnectionStateChange('connected');
+      pcB.simulateIceConnectionStateChange('connected');
+      pcB.simulateConnectionStateChange('connected');
+
+      await vi.waitFor(() => {
+        expect(ctrlB.getState().remoteFiles.map((f) => f.fileName)).toEqual([
+          'staged-keep.txt',
+        ]);
+      });
+
+      // Leaving clears any staged files in a new waiting room
+      ctrlA.leaveRoom();
+      await ctrlA.createRoom();
+      sockA.simulateServerEvent('room:created', {
+        roomId: 'P8M4N',
+        peerId: 'pA2',
+        negotiationDuty: 'offerer',
+      });
+      await ctrlA.addLocalFiles([createFakeFile('ephemeral.txt', 8)]);
+      expect(ctrlA.getState().localFiles).toHaveLength(1);
+      ctrlA.leaveRoom();
+      expect(ctrlA.getState().localFiles).toEqual([]);
+    } finally {
+      ctrlA.dispose();
+      ctrlB.dispose();
+      await cryptoA.dispose();
+      await cryptoB.dispose();
+    }
+  });
 });
