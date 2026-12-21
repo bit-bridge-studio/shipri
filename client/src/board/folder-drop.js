@@ -15,7 +15,12 @@ function readDirectoryEntriesBatch(reader) {
   return new Promise((resolve) => {
     try {
       reader.readEntries(
-        (entries) => resolve(Array.isArray(entries) ? entries : []),
+        (entries) =>
+          resolve(
+            entries && typeof entries.length === 'number'
+              ? Array.from(entries)
+              : [],
+          ),
         () => resolve([]),
       );
     } catch {
@@ -49,9 +54,42 @@ async function collectEntryFiles(entry, output) {
   }
 }
 
+async function collectHandleFiles(handle, output) {
+  if (!handle) {
+    return;
+  }
+  if (handle.kind === 'file' && typeof handle.getFile === 'function') {
+    try {
+      const file = await handle.getFile();
+      if (file) {
+        output.push(file);
+      }
+    } catch {
+      // Ignore unreadable dropped file handles
+    }
+    return;
+  }
+  if (handle.kind === 'directory') {
+    try {
+      if (typeof handle.values === 'function') {
+        for await (const child of handle.values()) {
+          await collectHandleFiles(child, output);
+        }
+      } else if (typeof handle.entries === 'function') {
+        for await (const [, child] of handle.entries()) {
+          await collectHandleFiles(child, output);
+        }
+      }
+    } catch {
+      // Ignore unreadable directory handles
+    }
+  }
+}
+
 /**
- * Extracts files from a drag-and-drop DataTransfer, recursively expanding dropped
- * folders via webkitGetAsEntry() while falling back cleanly to dataTransfer.files.
+ * Extracts files from a drag-and-drop DataTransfer, synchronously capturing
+ * getAsFileSystemHandle() (Chromium) and webkitGetAsEntry() / getAsFile()
+ * (Safari/Firefox) in the drop tick before recursively expanding folders.
  * @param {DataTransfer | null | undefined} dataTransfer
  * @returns {Promise<File[]>}
  */
@@ -60,27 +98,71 @@ export async function extractFilesFromDataTransfer(dataTransfer) {
     return [];
   }
 
+  // Capture all items and handles synchronously before any await clears the drag store.
   const rawItems = dataTransfer.items ? Array.from(dataTransfer.items) : [];
-  const entries = [];
-  let hasEntryApi = false;
+  const fallbackFiles = dataTransfer.files ? Array.from(dataTransfer.files) : [];
+  const captured = [];
 
   for (const item of rawItems) {
-    if (item && typeof item.webkitGetAsEntry === 'function') {
-      hasEntryApi = true;
-      const entry = item.webkitGetAsEntry();
-      if (entry) {
-        entries.push(entry);
+    if (!item || (item.kind && item.kind !== 'file')) {
+      continue;
+    }
+
+    let handlePromise = null;
+    if (typeof item.getAsFileSystemHandle === 'function') {
+      try {
+        const result = item.getAsFileSystemHandle();
+        if (result) {
+          handlePromise = Promise.resolve(result).catch(() => null);
+        }
+      } catch {
+        handlePromise = null;
       }
+    }
+
+    let entry = null;
+    if (typeof item.webkitGetAsEntry === 'function') {
+      try {
+        entry = item.webkitGetAsEntry() ?? null;
+      } catch {
+        entry = null;
+      }
+    }
+
+    let directFile = null;
+    if (typeof item.getAsFile === 'function') {
+      try {
+        directFile = item.getAsFile() ?? null;
+      } catch {
+        directFile = null;
+      }
+    }
+
+    if (handlePromise || entry || directFile) {
+      captured.push({ handlePromise, entry, directFile });
     }
   }
 
-  if (hasEntryApi && entries.length > 0) {
+  if (captured.length > 0) {
     const collected = [];
-    for (const entry of entries) {
-      await collectEntryFiles(entry, collected);
+    for (const item of captured) {
+      if (item.handlePromise) {
+        const handle = await item.handlePromise;
+        if (handle && (handle.kind === 'file' || handle.kind === 'directory')) {
+          await collectHandleFiles(handle, collected);
+          continue;
+        }
+      }
+      if (item.entry) {
+        await collectEntryFiles(item.entry, collected);
+        continue;
+      }
+      if (item.directFile) {
+        collected.push(item.directFile);
+      }
     }
     return collected;
   }
 
-  return dataTransfer.files ? Array.from(dataTransfer.files) : [];
+  return fallbackFiles;
 }

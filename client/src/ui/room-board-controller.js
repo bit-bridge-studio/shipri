@@ -1,5 +1,10 @@
 import { createLocalFileBoard } from '../board/local-board.js';
 import { createRemoteFileBoard } from '../board/remote-board.js';
+import {
+  FIXED_CHUNK_SIZE_BYTES,
+  generateFileId,
+  validatePlaintextFileMetadata,
+} from '../crypto/board-metadata.js';
 import { encodeBase64Url } from '../crypto/base64url.js';
 import { isValidMemberId } from '../crypto/control-codec.js';
 import {
@@ -215,6 +220,35 @@ export function parseRoomEntryInput(rawInput, locationObj) {
   }
 }
 
+function isReadableFileLike(file) {
+  return (
+    file !== null &&
+    typeof file === 'object' &&
+    typeof file.name === 'string' &&
+    typeof file.size === 'number' &&
+    Number.isSafeInteger(file.size) &&
+    file.size >= 0 &&
+    typeof file.slice === 'function'
+  );
+}
+
+function buildPendingDuplicateKey(file) {
+  const lastMod = Number.isFinite(file.lastModified) ? file.lastModified : 0;
+  return `${file.name}\0${file.size}\0${lastMod}`;
+}
+
+function toPendingPublicEntry(record) {
+  return Object.freeze({
+    fileId: record.fileId,
+    fileName: record.metadata.fileName,
+    fileSize: record.metadata.fileSize,
+    fileType: record.metadata.fileType,
+    chunkSize: record.metadata.chunkSize,
+    totalChunks: record.metadata.totalChunks,
+    availability: 'available',
+  });
+}
+
 export function normalizeJoinInputValue(rawValue) {
   if (typeof rawValue !== 'string') {
     return '';
@@ -305,6 +339,8 @@ export function createRoomBoardController({
   let localBoard = null;
   let remoteBoard = null;
   let transferCoordinator = null;
+  let pendingLocalFiles = [];
+  let pendingFlushPromise = null;
   let activeBoardKeyBytes = null;
   let boundRoomId = null;
   let lastSignalingStatus = signalingClient.getStatus?.().status ?? 'disconnected';
@@ -452,7 +488,9 @@ export function createRoomBoardController({
     const capabilitiesSnapshot = evaluateCapabilitiesSnapshot();
     const capability = capabilitiesSnapshot.capability;
     const storageEstimate = capabilitiesSnapshot.storageEstimate;
-    const localFiles = localBoard ? localBoard.getPublicEntries() : [];
+    const localFiles = localBoard
+      ? localBoard.getPublicEntries()
+      : pendingLocalFiles.map((record) => toPendingPublicEntry(record));
     const rawRemoteFiles = remoteBoard ? remoteBoard.getEntries() : [];
     const remoteFiles = rawRemoteFiles.map((entry) => {
       const preEval = transferCoordinator?.getPreEvaluatedEntry?.(entry.fileId);
@@ -725,6 +763,8 @@ export function createRoomBoardController({
     }
 
     teardownBoards();
+    const stagedFiles = pendingLocalFiles.map((record) => record.file);
+    pendingLocalFiles = [];
     boundRoomId = roomId;
     activeBoardKeyBytes = new Uint8Array(masterKeyBytes);
     masterKeyBytes.fill(0);
@@ -742,6 +782,17 @@ export function createRoomBoardController({
         drainDownloadQueue();
       },
     });
+    if (stagedFiles.length > 0) {
+      const targetBoard = localBoard;
+      pendingFlushPromise = targetBoard
+        .addFiles(stagedFiles)
+        .catch(() => {})
+        .finally(() => {
+          if (localBoard === targetBoard) {
+            pendingFlushPromise = null;
+          }
+        });
+    }
 
     remoteBoard = createRemoteFileBoard({
       roomId,
@@ -844,6 +895,9 @@ export function createRoomBoardController({
     },
     onPeerReady: async () => {
       reconnectSupervisor.notifyPeerReady();
+      if (pendingFlushPromise) {
+        await pendingFlushPromise;
+      }
       if (disposed || !localBoard) {
         return;
       }
@@ -861,6 +915,8 @@ export function createRoomBoardController({
     },
     onPeerLeft: () => {
       if (!legacyAuth) {
+        pendingLocalFiles = [];
+        pendingFlushPromise = null;
         teardownBoards();
       }
       if (remoteBoard) {
@@ -939,6 +995,8 @@ export function createRoomBoardController({
         (err?.code === 'SERVER_BUSY' && !roomConnection.getState().roomId)
       ) {
         reconnectSupervisor.notifyIntentionalLeave();
+        pendingLocalFiles = [];
+        pendingFlushPromise = null;
         teardownBoards();
         syncAddressBarPath('/');
       } else if (
@@ -1136,6 +1194,8 @@ export function createRoomBoardController({
     }
     errorBanner = null;
     reconnectSupervisor.notifyIntentionalLeave();
+    pendingLocalFiles = [];
+    pendingFlushPromise = null;
     teardownBoards();
     roomConnection.leaveRoom();
     syncAddressBarPath('/');
@@ -1264,9 +1324,77 @@ export function createRoomBoardController({
   }
 
   async function addLocalFiles(fileList) {
-    if (disposed || !localBoard) {
+    if (disposed) {
       return { advertised: [], duplicates: [], rejected: [], messages: [] };
     }
+    if (!localBoard) {
+      const activeRoomId =
+        roomConnection.getState().roomId ??
+        (reconnectSupervisor.getState().state === 'reconnecting' ? boundRoomId : null);
+      if (!activeRoomId) {
+        return { advertised: [], duplicates: [], rejected: [], messages: [] };
+      }
+
+      const files = fileList ? Array.from(fileList) : [];
+      const advertised = [];
+      const duplicates = [];
+      const rejected = [];
+
+      for (const file of files) {
+        if (!isReadableFileLike(file)) {
+          rejected.push({
+            fileName: typeof file?.name === 'string' ? file.name : null,
+            reason: 'INVALID_FILE',
+          });
+          continue;
+        }
+        const dupKey = buildPendingDuplicateKey(file);
+        const existing = pendingLocalFiles.find((r) => r.duplicateKey === dupKey);
+        if (existing) {
+          duplicates.push({
+            fileName: existing.metadata.fileName,
+            existingFileId: existing.fileId,
+            reason: 'DUPLICATE_FILE',
+          });
+          continue;
+        }
+        const validated = validatePlaintextFileMetadata({
+          fileName: file.name,
+          fileSize: file.size,
+          fileType: typeof file.type === 'string' ? file.type : '',
+          chunkSize: FIXED_CHUNK_SIZE_BYTES,
+          totalChunks:
+            file.size === 0 ? 0 : Math.ceil(file.size / FIXED_CHUNK_SIZE_BYTES),
+        });
+        if (!validated.ok) {
+          rejected.push({
+            fileName: file.name,
+            reason: validated.code,
+          });
+          continue;
+        }
+        const record = {
+          fileId: generateFileId(),
+          metadata: validated.metadata,
+          file,
+          duplicateKey: dupKey,
+        };
+        pendingLocalFiles.push(record);
+        advertised.push(toPendingPublicEntry(record));
+      }
+
+      if (rejected.length > 0) {
+        errorBanner = formatErrorCopy({
+          code: 'FILE_UNREADABLE',
+          message: `Skipped ${rejected.length} unreadable or invalid file(s).`,
+        });
+      } else if (advertised.length > 0) {
+        statusAnnouncement = `Staged ${advertised.length} file(s). They will be shared once a peer connects.`;
+      }
+      notifyListeners();
+      return { advertised, duplicates, rejected, messages: [] };
+    }
+
     const result = await localBoard.addFiles(fileList);
     if (result.rejected.length > 0) {
       errorBanner = formatErrorCopy({
@@ -1281,8 +1409,18 @@ export function createRoomBoardController({
   }
 
   async function removeLocalFile(fileId) {
-    if (disposed || !localBoard) {
+    if (disposed) {
       return false;
+    }
+    if (!localBoard) {
+      const idx = pendingLocalFiles.findIndex((record) => record.fileId === fileId);
+      if (idx < 0) {
+        return false;
+      }
+      pendingLocalFiles.splice(idx, 1);
+      statusAnnouncement = 'Removed file from board.';
+      notifyListeners();
+      return true;
     }
     const removed = await localBoard.removeFile(fileId);
     if (removed) {
@@ -1290,6 +1428,14 @@ export function createRoomBoardController({
       notifyListeners();
     }
     return removed;
+  }
+
+  function reportEmptyDrop() {
+    if (disposed) {
+      return;
+    }
+    statusAnnouncement = 'No shareable files found in the dropped item.';
+    notifyListeners();
   }
 
   /**
@@ -1582,6 +1728,8 @@ export function createRoomBoardController({
       codeCopyTimer = null;
     }
     listeners.clear();
+    pendingLocalFiles = [];
+    pendingFlushPromise = null;
     reconnectSupervisor.dispose();
     teardownBoards();
     roomConnection.dispose();
@@ -1604,6 +1752,7 @@ export function createRoomBoardController({
     toggleQrCode,
     addLocalFiles,
     removeLocalFile,
+    reportEmptyDrop,
     downloadRemoteFile,
     downloadAllRemoteFiles,
     cancelQueuedDownload,
