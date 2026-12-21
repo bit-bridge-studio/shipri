@@ -400,4 +400,189 @@ describe('abuse controls, capacity limits, CORS, and safe operational logging', 
     expect(combinedLogs).not.toContain('SECRET_SDP_FINGERPRINT');
     expect(combinedLogs).not.toContain('#key=');
   });
+
+  test('normalizes IPv6 addresses to /64 prefixes and bounds rate-limiter map size (#172)', () => {
+    let nowMs = 1_700_000_000_000;
+    const limiter = createRoomCreateRateLimiter({
+      maxAttempts: 2,
+      windowMs: 60_000,
+      maxEntries: 2,
+      now: () => nowMs,
+    });
+
+    // Two distinct hosts in the same IPv6 /64 share one bucket
+    expect(limiter.consume('2001:db8:abcd:1234::1').allowed).toBe(true);
+    expect(limiter.consume('2001:db8:abcd:1234::ffff').allowed).toBe(true);
+    expect(limiter.consume('2001:db8:abcd:1234::99').allowed).toBe(false);
+    expect(limiter.size()).toBe(1);
+
+    // Bounded capacity evicts oldest bucket rather than growing unbounded
+    expect(limiter.consume('198.51.100.1').allowed).toBe(true);
+    expect(limiter.size()).toBe(2);
+    expect(limiter.consume('198.51.100.2').allowed).toBe(true);
+    expect(limiter.size()).toBe(2);
+
+    const joinLimiter = createRoomJoinRateLimiter({
+      maxAttempts: 5,
+      windowMs: 60_000,
+      maxEntries: 2,
+      now: () => nowMs,
+    });
+    joinLimiter.recordNotFound('2001:db8:1:2::1');
+    joinLimiter.recordNotFound('2001:db8:1:2::2');
+    joinLimiter.recordNotFound('2001:db8:1:2::3');
+    expect(joinLimiter.consume('2001:db8:1:2::4').allowed).toBe(false);
+    joinLimiter.recordNotFound('198.51.100.10');
+    joinLimiter.recordNotFound('198.51.100.11');
+    expect(joinLimiter.size()).toBe(2);
+  });
+
+  test('enforces MAX_CONNECTIONS_PER_IP and frees slots cleanly on disconnect (#172)', async () => {
+    const server = await startIsolatedServer(
+      { maxConnectionsPerIp: 2 },
+      servers,
+    );
+    const s1 = await createSocketClient(server.baseUrl);
+    const s2 = await createSocketClient(server.baseUrl);
+    clients.add(s1);
+    clients.add(s2);
+
+    await expect(createSocketClient(server.baseUrl)).rejects.toThrow('RATE_LIMITED');
+
+    s1.disconnect();
+    clients.delete(s1);
+    await new Promise((resolve) => setTimeout(resolve, 40));
+
+    const s3 = await createSocketClient(server.baseUrl);
+    clients.add(s3);
+    expect(s3.connected).toBe(true);
+  });
+
+  test('rate-limits nearby:list, nearby:visibility, ice:get, signal:forward, and key events across reconnects (#172)', async () => {
+    const server = await startIsolatedServer(
+      {
+        roomJoinRateLimitMax: 2,
+        nearbyListRateLimitMax: 1,
+        nearbyVisibilityRateLimitMax: 1,
+        iceGetRateLimitMax: 1,
+        signalForwardRateLimitMax: 1,
+      },
+      servers,
+    );
+    const creator = await createSocketClient(server.baseUrl);
+    clients.add(creator);
+
+    const keyPair = await crypto.subtle.generateKey(
+      { name: 'ECDH', namedCurve: 'P-256' },
+      true,
+      ['deriveBits'],
+    );
+    const jwk = await crypto.subtle.exportKey('jwk', keyPair.publicKey);
+    const creatorPublicKeyJwk = { kty: jwk.kty, crv: jwk.crv, x: jwk.x, y: jwk.y };
+
+    const createdPromise = waitForEvent(creator, 'room:created');
+    creator.emit('room:create', { creatorPublicKeyJwk });
+    const created = await createdPromise;
+
+    // nearby:list limit
+    const firstList = waitForEvent(creator, 'nearby:list');
+    creator.emit('nearby:list', {});
+    await firstList;
+    const blockedList = waitForEvent(creator, 'room:error');
+    creator.emit('nearby:list', {});
+    expect((await blockedList).code).toBe('RATE_LIMITED');
+
+    // nearby:visibility limit
+    const firstVis = waitForEvent(creator, 'nearby:visibility');
+    creator.emit('nearby:visibility', {
+      roomId: created.roomId,
+      discoverable: true,
+      creatorPublicKeyJwk,
+    });
+    await firstVis;
+    const blockedVis = waitForEvent(creator, 'room:error');
+    creator.emit('nearby:visibility', {
+      roomId: created.roomId,
+      discoverable: false,
+    });
+    expect((await blockedVis).code).toBe('RATE_LIMITED');
+
+    // ice:get limit
+    const firstIce = waitForEvent(creator, 'ice:credentials');
+    creator.emit('ice:get', { roomId: created.roomId });
+    await firstIce;
+    const blockedIce = waitForEvent(creator, 'room:error');
+    creator.emit('ice:get', { roomId: created.roomId });
+    expect((await blockedIce).code).toBe('RATE_LIMITED');
+
+    // signal:forward limit
+    const firstSig = waitForEvent(creator, 'room:error');
+    creator.emit('signal:forward', {
+      roomId: created.roomId,
+      signalData: { type: 'offer', sdp: 'v=0' },
+    });
+    expect((await firstSig).code).toBe('PEER_UNAVAILABLE');
+    const blockedSig = waitForEvent(creator, 'room:error');
+    creator.emit('signal:forward', {
+      roomId: created.roomId,
+      signalData: { type: 'offer', sdp: 'v=0' },
+    });
+    expect((await blockedSig).code).toBe('RATE_LIMITED');
+
+    // keyEventRateLimiter persists across reconnects
+    for (let i = 0; i < 2; i += 1) {
+      const rekeyed = waitForEvent(creator, 'room:rekeyed');
+      creator.emit('room:rekey', {
+        roomId: created.roomId,
+        creatorPublicKeyJwk,
+      });
+      await rekeyed;
+    }
+    const reconnected = await createSocketClient(server.baseUrl);
+    clients.add(reconnected);
+    const blockedKey = waitForEvent(reconnected, 'room:error');
+    reconnected.emit('room:rekey', {
+      roomId: created.roomId,
+      creatorPublicKeyJwk,
+    });
+    expect((await blockedKey).code).toBe('RATE_LIMITED');
+  });
+
+  test('returns SERVER_BUSY on nearby:join when room creatorPublicKeyJwk is missing during rekey (#172)', async () => {
+    const server = await startIsolatedServer({}, servers);
+    const creator = await createSocketClient(server.baseUrl);
+    const joiner = await createSocketClient(server.baseUrl);
+    clients.add(creator);
+    clients.add(joiner);
+
+    const keyPair = await crypto.subtle.generateKey(
+      { name: 'ECDH', namedCurve: 'P-256' },
+      true,
+      ['deriveBits'],
+    );
+    const jwk = await crypto.subtle.exportKey('jwk', keyPair.publicKey);
+    const pubJwk = { kty: jwk.kty, crv: jwk.crv, x: jwk.x, y: jwk.y };
+
+    const createdPromise = waitForEvent(creator, 'room:created');
+    creator.emit('room:create', { creatorPublicKeyJwk: pubJwk });
+    const created = await createdPromise;
+
+    const visPromise = waitForEvent(creator, 'nearby:visibility');
+    creator.emit('nearby:visibility', {
+      roomId: created.roomId,
+      discoverable: true,
+      creatorPublicKeyJwk: pubJwk,
+    });
+    await visPromise;
+
+    // Simulate transient rekey state where creatorPublicKeyJwk was cleared
+    server.activeRooms.get(created.roomId).creatorPublicKeyJwk = null;
+
+    const busyError = waitForEvent(joiner, 'room:error');
+    joiner.emit('nearby:join', {
+      roomId: created.roomId,
+      joinerPublicKeyJwk: pubJwk,
+    });
+    expect((await busyError).code).toBe('SERVER_BUSY');
+  });
 });
