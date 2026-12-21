@@ -439,7 +439,7 @@ test.describe('Final frontend release gate against compiled production bundle (t
         seed: 810,
       });
       await expect(
-        opfsQuotaPeer.page.getByText('Estimated browser storage quota: 1.0 MB.'),
+        opfsQuotaPeer.page.getByText('Estimated browser storage quota: 1.0 MiB.'),
       ).toBeVisible();
       await expect(
         opfsQuotaPeer.page
