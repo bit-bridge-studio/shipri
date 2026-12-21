@@ -1,4 +1,10 @@
 const DEFAULT_RATE_WINDOW_MS = 3_000;
+const FINISHED_TRANSFER_STATES = new Set([
+  'completed',
+  'cancelled',
+  'failed',
+  'rejected',
+]);
 
 function freezeSnapshot(record) {
   return Object.freeze({
@@ -190,6 +196,17 @@ export function createTransferProgressTracker({
     );
   }
 
+  function clearFinishedTransfers() {
+    const removed = [];
+    for (const [transferId, record] of transfers) {
+      if (FINISHED_TRANSFER_STATES.has(record.state)) {
+        removed.push(freezeSnapshot(record));
+        transfers.delete(transferId);
+      }
+    }
+    return removed;
+  }
+
   function dispose() {
     transfers.clear();
   }
@@ -199,6 +216,7 @@ export function createTransferProgressTracker({
     updateTransfer,
     getTransfer,
     getAllTransfers,
+    clearFinishedTransfers,
     dispose,
   });
 }
