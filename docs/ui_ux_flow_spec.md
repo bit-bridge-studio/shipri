@@ -76,7 +76,7 @@ Each transfer row is keyed by `transferId` and displays:
 
 ## 5. Connection, Reconnection & Failure States
 
-* When alone (`waiting_for_peer`), the room board stays usable for adding local files and displays `Waiting for another peer`.
+* When alone (`waiting_for_peer`), the room board stays usable for adding local files/folders and displays `Waiting for another peer`. Local files and dropped folders added before the second peer completes hybrid key agreement are staged in browser memory, displayed under `Shared by you` (with `Remove`), encrypted and synced via `BOARD_SYNC` automatically once the peer connects, and cleared immediately on room leave, terminal room errors, or `peer:left` in keyless hybrid rooms. Dropping an empty folder surfaces a status message instead of failing silently.
 * In legacy fragment-key rooms, when the remote peer disconnects (`peer:left`), remote file cards transition to `unavailable_reconnecting` and active/paused transfers enter `paused_reconnecting` for the 60-second grace window (`RECONNECT_BOARD_GRACE_MS = 60000`), with the room banner displaying a live countdown of remaining reconnect seconds computed from `remoteGraceEndsAt`. In keyless hybrid rooms, both peers discard the old board and transfer state when the key is invalidated. The waiting creator rotates its ephemeral key; after reconnecting, peers share files again under the new key.
 * Reconnection restores the encrypted board via `PEER_HELLO` + `BOARD_SYNC` and resumes eligible transfers via `RESUME_REQUEST` / `RESUME_ACCEPTED` with cryptographic epoch rotation from the last persisted chunk.
 * A failed, rejected, or cancelled transfer isolates its error state strictly to its own progress row.
