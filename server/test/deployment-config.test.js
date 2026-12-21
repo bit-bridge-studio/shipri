@@ -279,4 +279,30 @@ describe('BE-5 reproducible Docker and deployment configuration', () => {
       expect(serverEnvExample).toContain(envName);
     }
   });
+
+  test('defines GitHub Actions CI workflow covering server, client, and Compose profiles (#174)', () => {
+    const ciWorkflow = readRepoFile('.github/workflows/ci.yml');
+
+    expect(ciWorkflow).toContain('pull_request:');
+    expect(ciWorkflow).toContain('push:');
+    expect(ciWorkflow).toContain('branches:');
+    expect(ciWorkflow).toContain('- main');
+    expect(ciWorkflow).toContain('contents: read');
+    expect(ciWorkflow).toContain('cancel-in-progress: true');
+
+    expect(ciWorkflow).toContain('working-directory: server');
+    expect(ciWorkflow).toContain('npm run check');
+    expect(ciWorkflow).toContain('working-directory: client');
+    expect(ciWorkflow).toContain('PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: "1"');
+    expect(ciWorkflow).toContain('npm ci');
+    expect(ciWorkflow).toContain('npm test');
+    expect(ciWorkflow).toContain('npm run build');
+
+    expect(ciWorkflow).toContain('docker compose -f docker-compose.yml config -q');
+    expect(ciWorkflow).toContain('docker compose -f docker-compose.yml --profile turn config -q');
+    expect(ciWorkflow).toContain('docker compose -f docker-compose.yml --profile analytics config -q');
+    expect(ciWorkflow).toContain('docker compose -f docker-compose.prod.yml config -q');
+    expect(ciWorkflow).toContain('docker compose -f docker-compose.prod.yml --profile turn config -q');
+    expect(ciWorkflow).toContain('docker compose -f docker-compose.prod.yml --profile analytics config -q');
+  });
 });
