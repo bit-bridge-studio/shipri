@@ -3,12 +3,122 @@ import {
   detectBrowserPersistenceProfile,
 } from './capability-limits.js';
 
-function sanitizeSuggestedFileName(fileName) {
+export function sanitizeSuggestedFileName(fileName) {
   if (typeof fileName !== 'string') {
     return 'download';
   }
   const cleaned = fileName.replace(/[\u0000-\u001f\u007f/\\]/g, '_').trim();
-  return cleaned === '' ? 'download' : cleaned;
+  if (cleaned === '' || cleaned === '.' || cleaned === '..') {
+    return 'download';
+  }
+  return cleaned;
+}
+
+function splitFileNameParts(fileName) {
+  const lastDot = fileName.lastIndexOf('.');
+  if (lastDot <= 0) {
+    return { stem: fileName, ext: '' };
+  }
+  return {
+    stem: fileName.slice(0, lastDot),
+    ext: fileName.slice(lastDot),
+  };
+}
+
+/**
+ * Resolves a collision-safe filename inside a FileSystemDirectoryHandle by
+ * appending " (1)", " (2)", etc. if a file with the same name already exists.
+ */
+export async function resolveUniqueDirectoryFileName(
+  directoryHandle,
+  rawFileName,
+) {
+  const baseName = sanitizeSuggestedFileName(rawFileName);
+  if (!directoryHandle || typeof directoryHandle.getFileHandle !== 'function') {
+    return baseName;
+  }
+
+  const { stem, ext } = splitFileNameParts(baseName);
+  for (let attempt = 0; attempt <= 999; attempt += 1) {
+    const candidate = attempt === 0 ? baseName : `${stem} (${attempt})${ext}`;
+    try {
+      await directoryHandle.getFileHandle(candidate, { create: false });
+      // File already exists; try next suffix.
+    } catch (err) {
+      if (err?.name === 'NotFoundError') {
+        return candidate;
+      }
+      return baseName;
+    }
+  }
+  return `${stem}-${Date.now()}${ext}`;
+}
+
+/**
+ * Opens a collision-safe writable file inside a user-selected directory handle.
+ */
+export async function openDirectorySaveTarget({
+  directoryHandle,
+  fileName,
+} = {}) {
+  if (
+    !directoryHandle ||
+    typeof directoryHandle.getFileHandle !== 'function'
+  ) {
+    return {
+      ok: false,
+      cancelled: false,
+      code: 'PERSISTENCE_OPEN_FAILED',
+    };
+  }
+
+  let writable = null;
+  try {
+    const savedName = await resolveUniqueDirectoryFileName(
+      directoryHandle,
+      fileName,
+    );
+    const fileHandle = await directoryHandle.getFileHandle(savedName, {
+      create: true,
+    });
+    if (!fileHandle || typeof fileHandle.createWritable !== 'function') {
+      return {
+        ok: false,
+        cancelled: false,
+        code: 'PERSISTENCE_OPEN_FAILED',
+      };
+    }
+    writable = await fileHandle.createWritable();
+    if (!writable || typeof writable.write !== 'function') {
+      return {
+        ok: false,
+        cancelled: false,
+        code: 'PERSISTENCE_OPEN_FAILED',
+      };
+    }
+    return {
+      ok: true,
+      mode: 'file-system-access',
+      savedName,
+      target: wrapWritableTarget(fileHandle, writable),
+    };
+  } catch (err) {
+    if (writable && typeof writable.abort === 'function') {
+      await writable.abort().catch(() => {});
+    }
+    if (err?.name === 'AbortError') {
+      return {
+        ok: false,
+        cancelled: true,
+        code: 'SAVE_CANCELLED',
+      };
+    }
+    return {
+      ok: false,
+      cancelled: false,
+      code: 'PERSISTENCE_OPEN_FAILED',
+    };
+  }
 }
 
 function toCopiedUint8Array(chunk) {
