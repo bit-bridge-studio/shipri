@@ -1,30 +1,13 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { extractFilesFromDataTransfer } from '../board/folder-drop.js';
+import { formatBinaryBytes } from '../persistence/capability-limits.js';
 import { buildQrSvgPath, encodeQrMatrix } from './qr-code.js';
 import {
   createInitialRoomBoardUiState,
   createRoomBoardController,
+  normalizeJoinInputValue,
 } from './room-board-controller.js';
 import { createTransferGuard } from './transfer-guard.js';
-
-function formatBytes(bytes) {
-  if (typeof bytes !== 'number' || !Number.isFinite(bytes) || bytes < 0) {
-    return '0 B';
-  }
-  if (bytes < 1024) {
-    return `${bytes} B`;
-  }
-  if (bytes < 1024 * 1024) {
-    return `${(bytes / 1024).toFixed(1)} KB`;
-  }
-  if (bytes < 1024 * 1024 * 1024) {
-    return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
-  }
-  if (bytes < 1024 ** 4) {
-    return `${(bytes / (1024 * 1024 * 1024)).toFixed(2)} GB`;
-  }
-  return `${(bytes / 1024 ** 4).toFixed(2)} TB`;
-}
 
 function formatEta(etaSeconds) {
   if (typeof etaSeconds !== 'number' || !Number.isFinite(etaSeconds) || etaSeconds <= 0) {
@@ -63,12 +46,16 @@ function formatTransferStateLabel(transfer) {
   }
 }
 
-function formatPeerBanner(state) {
+function formatPeerBanner(state, nowMs = Date.now()) {
   if (state.peerState === 'waiting_for_peer') {
     return 'Waiting for another peer';
   }
   if (state.remoteSyncState === 'peer_disconnected_grace') {
-    return 'Peer disconnected (60s reconnect window)';
+    const remainingSec =
+      typeof state.remoteGraceEndsAt === 'number' && Number.isFinite(state.remoteGraceEndsAt)
+        ? Math.max(0, Math.ceil((state.remoteGraceEndsAt - nowMs) / 1000))
+        : 60;
+    return `Peer disconnected (${remainingSec}s reconnect window)`;
   }
   if (state.peerReady) {
     return 'Encrypted peer session ready';
@@ -88,6 +75,7 @@ export default function RoomBoardApp({ controller, initialState, analytics } = {
   const [joinInput, setJoinInput] = useState('');
   const [dragOver, setDragOver] = useState(false);
   const [safetyInfoOpen, setSafetyInfoOpen] = useState(false);
+  const [graceNowMs, setGraceNowMs] = useState(() => Date.now());
 
   const [uiState, setUiState] = useState(() => {
     if (controller) {
@@ -164,6 +152,21 @@ export default function RoomBoardApp({ controller, initialState, analytics } = {
   useEffect(() => {
     transferGuardRef.current?.update(uiState.transfers);
   }, [uiState.transfers]);
+  const isGraceWindowActive =
+    uiState.remoteSyncState === 'peer_disconnected_grace' &&
+    typeof uiState.remoteGraceEndsAt === 'number';
+  useEffect(() => {
+    if (!isGraceWindowActive) {
+      return undefined;
+    }
+    setGraceNowMs(Date.now());
+    const timer = setInterval(() => {
+      setGraceNowMs(Date.now());
+    }, 500);
+    return () => {
+      clearInterval(timer);
+    };
+  }, [isGraceWindowActive, uiState.remoteGraceEndsAt]);
   const isConnected = uiState.connectionStatus === 'connected';
   const showShareControls = Boolean(uiState.hasShareUrl || uiState.shareUrl);
   const qrPayload = useMemo(() => {
@@ -333,7 +336,7 @@ export default function RoomBoardApp({ controller, initialState, analytics } = {
                 className="room-id-input"
                 placeholder="K7M9P or https://.../K7M9P"
                 value={joinInput}
-                onChange={(event) => setJoinInput(event.target.value)}
+                onChange={(event) => setJoinInput(normalizeJoinInputValue(event.target.value))}
                 disabled={!isConnected}
                 autoComplete="off"
                 spellCheck={false}
@@ -391,13 +394,37 @@ export default function RoomBoardApp({ controller, initialState, analytics } = {
           <section className="board-room-bar" aria-label="Active room controls">
             <div className="board-room-meta">
               <span className="status-label">Room</span>
-              <strong className="board-room-id">{uiState.roomId}</strong>
-              <span className="board-peer-pill">{formatPeerBanner(uiState)}</span>
+              <button
+                type="button"
+                className="board-room-id-btn"
+                aria-label={`Copy room code ${uiState.roomId}`}
+                title="Click to copy room code"
+                onClick={() => void activeController?.copyRoomCode()}
+              >
+                <strong className="board-room-id">{uiState.roomId}</strong>
+              </button>
+              {uiState.codeCopyFeedback ? (
+                <span className="board-code-copied" role="status" aria-live="polite">
+                  {uiState.codeCopyFeedback}
+                </span>
+              ) : null}
+              <span className="board-peer-pill">
+                {formatPeerBanner(uiState, graceNowMs)}
+              </span>
             </div>
 
             <div className="board-room-actions">
               {showShareControls ? (
                 <>
+                  {uiState.canNativeShare ? (
+                    <button
+                      type="button"
+                      className="btn-secondary"
+                      onClick={() => void activeController?.shareRoomLink()}
+                    >
+                      Share
+                    </button>
+                  ) : null}
                   <button
                     type="button"
                     className="btn-secondary"
@@ -451,6 +478,33 @@ export default function RoomBoardApp({ controller, initialState, analytics } = {
               </div>
             ) : null}
           </section>
+
+          {uiState.copyFallback ? (
+            <section
+              className="copy-fallback-bar"
+              role="region"
+              aria-label="Manual copy fallback"
+            >
+              <label className="copy-fallback-label" htmlFor="copy-fallback-input">
+                Clipboard unavailable. Copy {uiState.copyFallback.label.toLowerCase()}:
+              </label>
+              <input
+                id="copy-fallback-input"
+                type="text"
+                readOnly
+                className="room-id-input copy-fallback-input"
+                value={uiState.copyFallback.value}
+                onFocus={(event) => event.target.select()}
+              />
+              <button
+                type="button"
+                className="btn-secondary"
+                onClick={() => activeController?.dismissCopyFallback()}
+              >
+                Dismiss
+              </button>
+            </section>
+          ) : null}
 
           {uiState.qrVisible && qrPayload ? (
             <section
@@ -550,7 +604,7 @@ export default function RoomBoardApp({ controller, initialState, analytics } = {
                       <div className="file-card-meta">
                         <strong className="file-card-name">{file.fileName}</strong>
                         <span className="file-card-details">
-                          {formatBytes(file.fileSize)}
+                          {formatBinaryBytes(file.fileSize)}
                           {file.fileType ? ` - ${file.fileType}` : ''}
                         </span>
                       </div>
@@ -615,12 +669,12 @@ export default function RoomBoardApp({ controller, initialState, analytics } = {
                       : 'Direct-to-disk saving active. '}
                   {uiState.capability.mode === 'opfs-download' &&
                   typeof uiState.storageEstimate?.availableBytes === 'number'
-                    ? `Estimated browser storage quota: ${formatBytes(
+                    ? `Estimated browser storage quota: ${formatBinaryBytes(
                         uiState.storageEstimate.availableBytes,
                       )}.`
                     : uiState.capability.mode !== 'blob-download' &&
                         uiState.capability.maxProtocolFileSizeBytes
-                      ? `Protocol file size limit: ${formatBytes(
+                      ? `Protocol file size limit: ${formatBinaryBytes(
                           uiState.capability.maxProtocolFileSizeBytes,
                         )}.`
                       : null}
@@ -683,7 +737,7 @@ export default function RoomBoardApp({ controller, initialState, analytics } = {
                             {file.fileName}
                           </strong>
                           <span className="file-card-details">
-                            {formatBytes(file.fileSize)}
+                            {formatBinaryBytes(file.fileSize)}
                             {file.availability === 'unavailable_reconnecting'
                               ? ' - Unavailable (peer reconnecting)'
                               : ' - Available'}
@@ -719,7 +773,24 @@ export default function RoomBoardApp({ controller, initialState, analytics } = {
             className="board-transfers"
             aria-label="Active and recent transfers"
           >
-            <h2 className="board-section-title">Transfers</h2>
+            <div className="board-panel-header">
+              <h2 className="board-section-title">Transfers</h2>
+              {uiState.transfers.some(
+                (transfer) =>
+                  transfer.state === 'completed' ||
+                  transfer.state === 'cancelled' ||
+                  transfer.state === 'failed' ||
+                  transfer.state === 'rejected',
+              ) ? (
+                <button
+                  type="button"
+                  className="btn-secondary board-clear-finished-btn"
+                  onClick={() => activeController?.clearFinishedTransfers()}
+                >
+                  Clear finished
+                </button>
+              ) : null}
+            </div>
             {uiState.transfers.length === 0 ? (
               <p className="board-empty">No transfers started yet.</p>
             ) : (
@@ -769,11 +840,11 @@ export default function RoomBoardApp({ controller, initialState, analytics } = {
 
                       <div className="transfer-row-bottom">
                         <span className="file-card-details">
-                          {formatBytes(transfer.bytesTransferred)} /{' '}
-                          {formatBytes(transfer.totalBytes)} (
+                          {formatBinaryBytes(transfer.bytesTransferred)} /{' '}
+                          {formatBinaryBytes(transfer.totalBytes)} (
                           {Math.round(transfer.progressPercent)}%)
                           {transfer.bytesPerSecond > 0
-                            ? ` - ${formatBytes(transfer.bytesPerSecond)}/s`
+                            ? ` - ${formatBinaryBytes(transfer.bytesPerSecond)}/s`
                             : ''}
                           {etaLabel ? ` - ${etaLabel}` : ''}
                         </span>
