@@ -215,6 +215,16 @@ export function parseRoomEntryInput(rawInput, locationObj) {
   }
 }
 
+export function normalizeJoinInputValue(rawValue) {
+  if (typeof rawValue !== 'string') {
+    return '';
+  }
+  if (rawValue.includes('/') || rawValue.includes(':')) {
+    return rawValue;
+  }
+  return rawValue.replace(/\s+/g, '').toUpperCase();
+}
+
 export function createInitialRoomBoardUiState(overrides = {}) {
   return {
     connectionStatus: 'disconnected',
@@ -226,10 +236,14 @@ export function createInitialRoomBoardUiState(overrides = {}) {
     nearbyDiscoverable: false,
     nearbyRooms: [],
     remoteSyncState: 'empty',
+    remoteGraceEndsAt: null,
     hasShareUrl: Boolean(overrides.hasShareUrl ?? overrides.shareUrl),
+    canNativeShare: false,
     qrVisible: false,
     qrPayload: null,
     copyFeedback: null,
+    codeCopyFeedback: null,
+    copyFallback: null,
     selectedPath: null,
     capability: Object.freeze({
       supported: true,
@@ -302,6 +316,9 @@ export function createRoomBoardController({
   let qrVisible = false;
   let copyFeedback = null;
   let copyTimer = null;
+  let codeCopyFeedback = null;
+  let codeCopyTimer = null;
+  let copyFallback = null;
   let errorBanner = null;
   let statusAnnouncement = 'Connecting to signaling server.';
   let downloadQueue = [];
@@ -503,10 +520,14 @@ export function createRoomBoardController({
       nearbyDiscoverable: Boolean(connState.nearbyDiscoverable),
       nearbyRooms: Array.isArray(connState.nearbyRooms) ? connState.nearbyRooms : [],
       remoteSyncState: remoteBoard ? remoteBoard.getSyncState() : 'empty',
+      remoteGraceEndsAt: remoteBoard ? remoteBoard.getGraceEndsAt() : null,
       hasShareUrl: Boolean(activeShareUrl),
+      canNativeShare: typeof navigatorObj?.share === 'function',
       qrVisible: Boolean(effectiveRoomId && qrVisible),
       qrPayload,
       copyFeedback,
+      codeCopyFeedback,
+      copyFallback,
       selectedPath: connState.selectedPath,
       capability,
       storageEstimate,
@@ -725,6 +746,7 @@ export function createRoomBoardController({
     remoteBoard = createRemoteFileBoard({
       roomId,
       masterKeyBytes: activeBoardKeyBytes,
+      nowFn,
       onChange: (entries) => {
         if (transferCoordinator) {
           void transferCoordinator.refreshRemoteCapabilities(entries);
@@ -1102,6 +1124,16 @@ export function createRoomBoardController({
     clearDownloadQueue({ notify: false });
     qrVisible = false;
     copyFeedback = null;
+    codeCopyFeedback = null;
+    copyFallback = null;
+    if (copyTimer) {
+      clearTimeout(copyTimer);
+      copyTimer = null;
+    }
+    if (codeCopyTimer) {
+      clearTimeout(codeCopyTimer);
+      codeCopyTimer = null;
+    }
     errorBanner = null;
     reconnectSupervisor.notifyIntentionalLeave();
     teardownBoards();
@@ -1113,11 +1145,18 @@ export function createRoomBoardController({
 
   async function copyShareLink(clipboardObj = navigatorObj?.clipboard) {
     const shareUrl = resolveShareUrl();
-    if (!shareUrl || typeof clipboardObj?.writeText !== 'function') {
+    if (!shareUrl) {
+      return false;
+    }
+    if (typeof clipboardObj?.writeText !== 'function') {
+      copyFallback = { label: 'Share link', value: shareUrl };
+      statusAnnouncement = 'Clipboard unavailable. Copy the share link manually.';
+      notifyListeners();
       return false;
     }
     try {
       await clipboardObj.writeText(shareUrl);
+      copyFallback = null;
       copyFeedback = 'Share link copied';
       statusAnnouncement = 'Room share link copied to clipboard.';
       if (copyTimer) {
@@ -1130,8 +1169,91 @@ export function createRoomBoardController({
       notifyListeners();
       return true;
     } catch {
+      copyFallback = { label: 'Share link', value: shareUrl };
+      statusAnnouncement = 'Clipboard unavailable. Copy the share link manually.';
+      notifyListeners();
       return false;
     }
+  }
+
+  async function copyRoomCode(clipboardObj = navigatorObj?.clipboard) {
+    const activeRoomId =
+      roomConnection.getState().roomId ??
+      (reconnectSupervisor.getState().state === 'reconnecting' ? boundRoomId : null);
+    if (!activeRoomId) {
+      return false;
+    }
+    if (typeof clipboardObj?.writeText !== 'function') {
+      copyFallback = { label: 'Room code', value: activeRoomId };
+      statusAnnouncement = 'Clipboard unavailable. Copy the room code manually.';
+      notifyListeners();
+      return false;
+    }
+    try {
+      await clipboardObj.writeText(activeRoomId);
+      copyFallback = null;
+      codeCopyFeedback = 'Copied';
+      statusAnnouncement = 'Room code copied to clipboard.';
+      if (codeCopyTimer) {
+        clearTimeout(codeCopyTimer);
+      }
+      codeCopyTimer = setTimeout(() => {
+        codeCopyFeedback = null;
+        notifyListeners();
+      }, 2500);
+      notifyListeners();
+      return true;
+    } catch {
+      copyFallback = { label: 'Room code', value: activeRoomId };
+      statusAnnouncement = 'Clipboard unavailable. Copy the room code manually.';
+      notifyListeners();
+      return false;
+    }
+  }
+
+  async function shareRoomLink(navObj = navigatorObj) {
+    const shareUrl = resolveShareUrl();
+    const activeRoomId =
+      roomConnection.getState().roomId ??
+      (reconnectSupervisor.getState().state === 'reconnecting' ? boundRoomId : null);
+    if (!shareUrl || typeof navObj?.share !== 'function') {
+      return false;
+    }
+    try {
+      await navObj.share({
+        title: 'Shipri',
+        text: activeRoomId
+          ? `Join my encrypted Shipri room (${activeRoomId})`
+          : 'Join my encrypted Shipri room',
+        url: shareUrl,
+      });
+      statusAnnouncement = 'Opened native share sheet.';
+      notifyListeners();
+      return true;
+    } catch (error) {
+      if (error?.name === 'AbortError') {
+        return false;
+      }
+      await copyShareLink();
+      return false;
+    }
+  }
+
+  function dismissCopyFallback() {
+    copyFallback = null;
+    notifyListeners();
+  }
+
+  function clearFinishedTransfers() {
+    if (disposed || !transferCoordinator) {
+      return 0;
+    }
+    const removed = transferCoordinator.clearFinishedTransfers();
+    if (removed > 0) {
+      statusAnnouncement = 'Cleared finished transfers.';
+      notifyListeners();
+    }
+    return removed;
   }
 
   function toggleQrCode(nextValue) {
@@ -1455,6 +1577,10 @@ export function createRoomBoardController({
       clearTimeout(copyTimer);
       copyTimer = null;
     }
+    if (codeCopyTimer) {
+      clearTimeout(codeCopyTimer);
+      codeCopyTimer = null;
+    }
     listeners.clear();
     reconnectSupervisor.dispose();
     teardownBoards();
@@ -1472,6 +1598,9 @@ export function createRoomBoardController({
     refreshNearbyRooms,
     leaveRoom,
     copyShareLink,
+    copyRoomCode,
+    shareRoomLink,
+    dismissCopyFallback,
     toggleQrCode,
     addLocalFiles,
     removeLocalFile,
@@ -1479,6 +1608,7 @@ export function createRoomBoardController({
     downloadAllRemoteFiles,
     cancelQueuedDownload,
     clearDownloadQueue,
+    clearFinishedTransfers,
     pauseTransfer,
     resumeTransfer,
     cancelTransfer,
