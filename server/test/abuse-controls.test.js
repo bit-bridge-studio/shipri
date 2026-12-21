@@ -449,9 +449,17 @@ describe('abuse controls, capacity limits, CORS, and safe operational logging', 
 
     await expect(createSocketClient(server.baseUrl)).rejects.toThrow('RATE_LIMITED');
 
+    const serverSocket = server.io.sockets.sockets.get(s1.id);
+    const serverDisconnected = new Promise((resolve) => {
+      if (!serverSocket || !serverSocket.connected) {
+        resolve();
+        return;
+      }
+      serverSocket.once('disconnect', () => setImmediate(resolve));
+    });
     s1.disconnect();
     clients.delete(s1);
-    await new Promise((resolve) => setTimeout(resolve, 40));
+    await serverDisconnected;
 
     const s3 = await createSocketClient(server.baseUrl);
     clients.add(s3);
